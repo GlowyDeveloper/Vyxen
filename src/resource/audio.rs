@@ -1,5 +1,9 @@
-use crate::{error::Error, resource::Resource};
-use std::{any::Any, io::Cursor};
+use crate::{AudioBus, error::Error, resource::Resource};
+use std::{
+    any::Any,
+    io::Cursor,
+    sync::{Arc, Mutex},
+};
 use symphonia::core::{
     codecs::audio::AudioDecoderOptions,
     errors::Error as SymphoniaError,
@@ -27,18 +31,30 @@ use symphonia::core::{
 /// ```rust,ignore
 /// use vyxen::{load_path, Audio};
 ///
-/// let data = load_path("path/to/audio.wav")?;
-/// let audio = Audio::new(data)?;
+/// let data = load_path::<Audio>("path/to/audio.wav")?;
 ///
 /// let sample_rate = audio.get_sample_rate();
 /// let channels = audio.get_channels();
 /// let decoded_data = audio.get_data();
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub struct Audio {
     data: Vec<f32>,
     sample_rate: u32,
     channels: u16,
+    bus: Mutex<Option<Arc<AudioBus>>>,
+}
+
+impl Clone for Audio {
+    fn clone(&self) -> Self {
+        let bus_guard = self.bus.lock().unwrap();
+        Self {
+            data: self.data.clone(),
+            sample_rate: self.sample_rate,
+            channels: self.channels,
+            bus: Mutex::new(bus_guard.clone()),
+        }
+    }
 }
 
 impl Resource for Audio {
@@ -112,6 +128,7 @@ impl Audio {
             data,
             sample_rate,
             channels,
+            bus: Mutex::new(None),
         }
     }
 
@@ -128,5 +145,44 @@ impl Audio {
     /// Returns the number of channels of the audio.
     pub fn get_channels(&self) -> u16 {
         self.channels
+    }
+
+    /// Sets which audio bus this audio file should play into.
+    ///
+    /// # Examples
+    /// ```rust,ignore
+    /// use std::sync::Arc;
+    /// use vyxen::{AudioBus, Audio, load_path};
+    ///
+    /// let audio = load_path::<Audio>("path/to/audio.wav")?;
+    /// let bus = AudioBus::new();
+    ///
+    /// audio.set_audio_bus(Arc::new(bus));
+    ///
+    /// assert!(audio.get_audio_bus.is_some());
+    /// ```
+    pub fn set_audio_bus(&self, bus: Arc<AudioBus>) {
+        *self.bus.lock().unwrap() = Some(bus);
+    }
+
+    /// Returns the handle of the bus this audio is playing into.
+    ///
+    /// If this is `None`, this means it's playing directly into master.
+    ///
+    /// # Examples
+    /// ```rust,ignore
+    /// use std::sync::Arc;
+    /// use vyxen::{AudioBus, Audio, load_path};
+    ///
+    /// let audio = load_path::<Audio>("path/to/audio.wav")?;
+    /// let bus = AudioBus::new();
+    ///
+    /// audio.set_audio_bus(Arc::new(bus));
+    ///
+    /// assert!(audio.get_audio_bus.is_some());
+    /// assert_eq!(audio.get_audio_bus().unwrap(), Arc::new(bus));
+    /// ```
+    pub fn get_audio_bus(&self) -> Option<Arc<AudioBus>> {
+        self.bus.lock().unwrap().clone()
     }
 }

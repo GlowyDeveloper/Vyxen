@@ -1,4 +1,6 @@
-use vyxen::prelude::*;
+use std::sync::Arc;
+
+use vyxen::{AudioBus, prelude::*};
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -122,6 +124,7 @@ fn main() {
 
     let video10 = load_data::<Video>(include_bytes!("video.mp4")).unwrap();
     video10.play();
+    video10.set_audio_bus(Arc::new(AudioBus::new()));
     video10.set_looping(true);
 
     let mut ui10 = UiElement::with_video(video10);
@@ -131,6 +134,7 @@ fn main() {
     node10.add_component(ui10);
     node10.move_to(Vector2 { x: 100.0, y: 400.0 });
     node10.set_is_static(true);
+    node10.set_id(11);
     scene.add_node(node10);
 
     let ui_fps = UiElement::with_text(
@@ -202,6 +206,36 @@ fn main() {
 
         if game.is_just_pressed(KeyCode::KeyU) {
             game.play_sound_with(&load_data(include_bytes!("sound.wav")).unwrap(), 1.0, true);
+        }
+
+        if game.is_just_pressed(KeyCode::KeyZ) {
+            if let Some(element) = game
+                .get_scene_mut()
+                .unwrap()
+                .get_node_mut(11)
+                .unwrap()
+                .get_component_mut::<UiElement>()
+            {
+                if let ElementType::Video(video) = element.get_element_type_mut() {
+                    let bus = video.get_audio_bus().unwrap();
+                    bus.set_volume(bus.get_volume() + 0.1);
+                }
+            }
+        }
+
+        if game.is_just_pressed(KeyCode::KeyX) {
+            if let Some(element) = game
+                .get_scene_mut()
+                .unwrap()
+                .get_node_mut(11)
+                .unwrap()
+                .get_component_mut::<UiElement>()
+            {
+                if let ElementType::Video(video) = element.get_element_type_mut() {
+                    let bus = video.get_audio_bus().unwrap();
+                    bus.set_volume(bus.get_volume() - 0.1);
+                }
+            }
         }
 
         let fps = game.get_fps().unwrap_or_default().round();

@@ -1,4 +1,4 @@
-use crate::{Video, error::Error, resource::video::RawFrame};
+use crate::{AudioHandle, Video, error::Error, resource::video::RawFrame};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, atomic::Ordering::Relaxed},
@@ -31,13 +31,15 @@ impl Drop for PipelineState {
 /// This is managed by `Game`
 pub struct VideoEngine {
     pipelines: Arc<Mutex<HashMap<usize, PipelineState>>>,
+    audio: Option<AudioHandle>,
 }
 
 impl VideoEngine {
-    /// Creates a new video engine
-    pub fn new() -> Result<Self, Error> {
+    /// Creates a new video engine.
+    pub fn new(audio: Option<AudioHandle>) -> Result<Self, Error> {
         Ok(Self {
             pipelines: Arc::new(Mutex::new(HashMap::new())),
+            audio,
         })
     }
 
@@ -45,6 +47,7 @@ impl VideoEngine {
     pub fn handle(&self) -> VideoEngineHandle {
         VideoEngineHandle {
             pipelines: self.pipelines.clone(),
+            audio: self.audio.clone(),
         }
     }
 }
@@ -53,9 +56,26 @@ impl VideoEngine {
 #[derive(Clone)]
 pub struct VideoEngineHandle {
     pipelines: Arc<Mutex<HashMap<usize, PipelineState>>>,
+    audio: Option<AudioHandle>,
 }
 
 impl VideoEngineHandle {
+    fn effective_volume(&self, playback: &crate::resource::video::VideoPlayback) -> f64 {
+        let bus_volume = playback
+            .bus
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|b| b.get_volume())
+            .unwrap_or(1.0);
+        let master_volume = self
+            .audio
+            .as_ref()
+            .map(|a| a.master_volume())
+            .unwrap_or(1.0);
+        (f32::from_bits(playback.volume.load(Relaxed)) * bus_volume * master_volume) as f64
+    }
+
     pub(crate) fn sync_video(&self, video: &Video, max_texture_dim: u32) {
         let key = Arc::as_ptr(&video.playback) as usize;
         let playback = video.playback.clone();
@@ -76,8 +96,11 @@ impl VideoEngineHandle {
             *playback.current_frame.lock().unwrap() = None;
 
             let resume_at = playback.resume_position.lock().unwrap().take();
+            let initial_volume = self.effective_volume(&playback);
 
-            if let Err(e) = Self::start_pipeline(video, &mut pipelines, key, resume_at) {
+            if let Err(e) =
+                Self::start_pipeline(video, &mut pipelines, key, resume_at, initial_volume)
+            {
                 log::error!("Failed to start video pipeline: {:?}", e);
                 playback.stopped.store(true, Relaxed);
             }
@@ -92,7 +115,7 @@ impl VideoEngineHandle {
                 let video_el = &state.video_el;
 
                 video_el.set_loop(playback.looping.load(Relaxed));
-                video_el.set_volume(f32::from_bits(playback.volume.load(Relaxed)) as f64);
+                video_el.set_volume(self.effective_volume(&playback));
 
                 if video_el.ready_state() >= 2 {
                     let native_w = video_el.video_width();
@@ -156,6 +179,7 @@ impl VideoEngineHandle {
         pipelines: &mut HashMap<usize, PipelineState>,
         key: usize,
         resume_at: Option<Duration>,
+        initial_volume: f64,
     ) -> Result<(), JsValue> {
         let bytes = js_sys::Uint8Array::from(video.raw_file_bytes.as_slice());
         let parts = js_sys::Array::new();
@@ -185,7 +209,7 @@ impl VideoEngineHandle {
         on_error.forget();
         video_el.set_src(&object_url);
         video_el.set_loop(video.playback.looping.load(Relaxed));
-        video_el.set_volume(f32::from_bits(video.playback.volume.load(Relaxed)) as f64);
+        video_el.set_volume(initial_volume);
         video_el.set_cross_origin(None);
 
         if let Some(pos) = resume_at {

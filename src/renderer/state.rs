@@ -1609,7 +1609,7 @@ impl State {
 
         Ok(new_state)
     }
-    
+
     pub fn max_video_texture_dim(&self) -> u32 {
         self.device.limits().max_texture_dimension_2d
     }

@@ -27,7 +27,7 @@ mod scene;
 mod ui;
 mod utils;
 
-pub use audio_engine::{AudioEngine, AudioHandle, AudioSource, SoundHandle};
+pub use audio_engine::{AudioBus, AudioEngine, AudioHandle, AudioSource, SoundHandle};
 pub use game::{Context, Event, Game};
 pub use geometry::{AABB, Box, Circle, Polygon};
 pub use math::{Matrix4, Random, Transform, Vector2, is_nearly_equal};

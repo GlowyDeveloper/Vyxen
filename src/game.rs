@@ -96,7 +96,10 @@ impl Game {
             }
         };
 
-        let video = match VideoEngine::new() {
+        // Pass the audio handle (if any) so the video engine can apply the
+        // audio engine's master volume to video playback, which otherwise
+        // bypasses the audio engine's mixer entirely.
+        let video = match VideoEngine::new(audio_handle.clone()) {
             Ok(engine) => Some(engine),
             Err(e) => {
                 log::warn!("Video initialization failed: {e}");

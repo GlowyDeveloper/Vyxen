@@ -1,4 +1,4 @@
-use crate::{error::Error, resource::Resource};
+use crate::{AudioBus, error::Error, resource::Resource};
 use std::{
     any::Any,
     sync::{
@@ -25,6 +25,7 @@ pub(crate) struct VideoPlayback {
     pub current_frame: Mutex<Option<RawFrame>>,
     pub resume_position: Mutex<Option<Duration>>,
     pub frame_generation: AtomicU64,
+    pub bus: Mutex<Option<Arc<AudioBus>>>,
 }
 
 impl Default for VideoPlayback {
@@ -38,6 +39,7 @@ impl Default for VideoPlayback {
             current_frame: Mutex::new(None),
             resume_position: Mutex::new(None),
             frame_generation: AtomicU64::new(0),
+            bus: Mutex::new(None),
         }
     }
 }
@@ -156,5 +158,44 @@ impl Video {
     /// Returns the current volume of the video's audio track(s).
     pub fn get_volume(&self) -> f32 {
         f32::from_bits(self.playback.volume.load(Relaxed))
+    }
+
+    /// Sets which audio bus this video should play into.
+    ///
+    /// # Examples
+    /// ```rust,ignore
+    /// use std::sync::Arc;
+    /// use vyxen::{AudioBus, Video, load_path};
+    ///
+    /// let video = load_path::<Video>("path/to/video.mp4")?;
+    /// let bus = AudioBus::new();
+    ///
+    /// video.set_audio_bus(Arc::new(bus));
+    ///
+    /// assert!(video.get_audio_bus.is_some());
+    /// ```
+    pub fn set_audio_bus(&self, bus: Arc<AudioBus>) {
+        *self.playback.bus.lock().unwrap() = Some(bus);
+    }
+
+    /// Returns the handle of the bus this video is playing into.
+    ///
+    /// If this is `None`, this means it's playing directly into master.
+    ///
+    /// # Examples
+    /// ```rust,ignore
+    /// use std::sync::Arc;
+    /// use vyxen::{AudioBus, Video, load_path};
+    ///
+    /// let video = load_path::<Video>("path/to/video.mp4")?;
+    /// let bus = AudioBus::new();
+    ///
+    /// video.set_audio_bus(Arc::new(bus));
+    ///
+    /// assert!(video.get_audio_bus.is_some());
+    /// assert_eq!(video.get_audio_bus().unwrap(), Arc::new(bus));
+    /// ```
+    pub fn get_audio_bus(&self) -> Option<Arc<AudioBus>> {
+        self.playback.bus.lock().unwrap().clone()
     }
 }

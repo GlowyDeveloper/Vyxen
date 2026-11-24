@@ -1,4 +1,4 @@
-use crate::{Video, error::Error, resource::video::RawFrame};
+use crate::{AudioHandle, Video, error::Error, resource::video::RawFrame};
 use gstreamer::prelude::*;
 use std::{
     collections::HashMap,
@@ -15,7 +15,7 @@ struct PipelineState {
     cursor: Arc<AtomicUsize>,
     pending_seek: Option<gstreamer::ClockTime>,
     audio_volume: gstreamer::Element,
-    last_volume_bits: u32,
+    last_effective_volume: f32,
 }
 
 impl Drop for PipelineState {
@@ -30,14 +30,16 @@ impl Drop for PipelineState {
 /// This is managed by `Game`
 pub struct VideoEngine {
     pipelines: Arc<Mutex<HashMap<usize, PipelineState>>>,
+    audio: Option<AudioHandle>,
 }
 
 impl VideoEngine {
-    /// Creates a new video engine
-    pub fn new() -> Result<Self, Error> {
+    /// Creates a new video engine.
+    pub fn new(audio: Option<AudioHandle>) -> Result<Self, Error> {
         gstreamer::init().map_err(|e| Error::FailedToInitVideoDecoder(e.to_string()))?;
         Ok(Self {
             pipelines: Arc::new(Mutex::new(HashMap::new())),
+            audio,
         })
     }
 
@@ -45,6 +47,7 @@ impl VideoEngine {
     pub fn handle(&self) -> VideoEngineHandle {
         VideoEngineHandle {
             pipelines: self.pipelines.clone(),
+            audio: self.audio.clone(),
         }
     }
 }
@@ -53,9 +56,26 @@ impl VideoEngine {
 #[derive(Clone)]
 pub struct VideoEngineHandle {
     pipelines: Arc<Mutex<HashMap<usize, PipelineState>>>,
+    audio: Option<AudioHandle>,
 }
 
 impl VideoEngineHandle {
+    fn effective_volume(&self, playback: &crate::resource::video::VideoPlayback) -> f32 {
+        let bus_volume = playback
+            .bus
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|b| b.get_volume())
+            .unwrap_or(1.0);
+        let master_volume = self
+            .audio
+            .as_ref()
+            .map(|a| a.master_volume())
+            .unwrap_or(1.0);
+        f32::from_bits(playback.volume.load(Relaxed)) * bus_volume * master_volume
+    }
+
     pub(crate) fn sync_video(&self, video: &Video, _max_texture_dim: u32) {
         let key = Arc::as_ptr(&video.playback) as usize;
         let playback = video.playback.clone();
@@ -102,8 +122,8 @@ impl VideoEngineHandle {
                 .build()
                 .unwrap();
 
-            let initial_volume_bits = playback.volume.load(Relaxed);
-            audio_volume.set_property("volume", f32::from_bits(initial_volume_bits) as f64);
+            let initial_effective_volume = self.effective_volume(&playback);
+            audio_volume.set_property("volume", initial_effective_volume as f64);
 
             pipeline
                 .add_many([
@@ -261,7 +281,7 @@ impl VideoEngineHandle {
                     cursor,
                     pending_seek,
                     audio_volume,
-                    last_volume_bits: initial_volume_bits,
+                    last_effective_volume: initial_effective_volume,
                 },
             );
         }
@@ -269,12 +289,12 @@ impl VideoEngineHandle {
         let mut should_remove = false;
 
         if let Some(state) = pipelines.get_mut(&key) {
-            let volume_bits = playback.volume.load(Relaxed);
-            if volume_bits != state.last_volume_bits {
+            let effective_volume = self.effective_volume(&playback);
+            if effective_volume != state.last_effective_volume {
                 state
                     .audio_volume
-                    .set_property("volume", f32::from_bits(volume_bits) as f64);
-                state.last_volume_bits = volume_bits;
+                    .set_property("volume", effective_volume as f64);
+                state.last_effective_volume = effective_volume;
             }
 
             if playback.stopped.load(Relaxed) {

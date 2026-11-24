@@ -28,8 +28,13 @@ fn main() {
             if !lib_dir.is_dir() {
                 warn(
                     &format!("{var_name} points to a missing directory."),
-                    &format!("Expected GStreamer libraries at `{}`, which does not exist.", lib_dir.display()),
-                    &format!("Verify your GStreamer Android SDK installation and update `{var_name}`."),
+                    &format!(
+                        "Expected GStreamer libraries at `{}`, which does not exist.",
+                        lib_dir.display()
+                    ),
+                    &format!(
+                        "Verify your GStreamer Android SDK installation and update `{var_name}`."
+                    ),
                 );
             }
             println!("cargo::rustc-link-search=native={}", lib_dir.display());
@@ -79,8 +84,14 @@ fn main() {
         Ok(output) => {
             let stderr = String::from_utf8_lossy(&output.stderr);
             warn(
-                &format!("Android linker `{linker}` exited with status {}.", output.status),
-                stderr.lines().next().unwrap_or("Failed to query clang runtime library path."),
+                &format!(
+                    "Android linker `{linker}` exited with status {}.",
+                    output.status
+                ),
+                stderr
+                    .lines()
+                    .next()
+                    .unwrap_or("Failed to query clang runtime library path."),
                 "Check `CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER` or your Android NDK toolchain setup.",
             );
         }

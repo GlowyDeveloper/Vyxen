@@ -8,12 +8,14 @@
 - Audio playback
 - Video playback
 - New examples
+- Audio Busses
 
 ### Fixes
 
 - Textures not on a multiple of 16 bytes, causing wasm builds to panic.
 - PNG alpha channel being ignored and being colored as black
 - Android builds not linking correctly
+- Prewritten colors being 0-255 instead of 0-1.
 
 ### Other
 
