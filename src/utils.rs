@@ -4,8 +4,8 @@
 ///
 /// On WASM, it is ran on the current thread, still non-blocking.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn spawn_future(fut: impl std::future::Future<Output = ()> + Send + 'static) {
-    std::thread::spawn(move || pollster::block_on(fut));
+pub fn spawn_future(fut: impl Future<Output = ()> + Send + 'static) {
+    std::thread::spawn(move || block_on(fut).unwrap());
 }
 
 /// Runs a Future.
@@ -14,7 +14,7 @@ pub fn spawn_future(fut: impl std::future::Future<Output = ()> + Send + 'static)
 ///
 /// On WASM, it is ran on the current thread, still non-blocking.
 #[cfg(target_arch = "wasm32")]
-pub fn spawn_future(fut: impl std::future::Future<Output = ()> + 'static) {
+pub fn spawn_future(fut: impl Future<Output = ()> + 'static) {
     wasm_bindgen_futures::spawn_local(fut);
 }
 
@@ -24,15 +24,39 @@ pub fn spawn_future(fut: impl std::future::Future<Output = ()> + 'static) {
 #[allow(unused_variables)]
 pub fn block_on<F>(fut: F) -> Result<F::Output, crate::error::Error>
 where
-    F: std::future::Future,
+    F: Future,
 {
     #[cfg(target_arch = "wasm32")]
     {
-        Err(crate::error::Error::DeviceLost)
+        Err(crate::error::Error::NotWASMCompatabile)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        Ok(pollster::block_on(fut))
+        use std::{
+            pin::pin,
+            sync::Arc,
+            task::{Context, Poll, Wake, Waker},
+            thread::{self, Thread},
+        };
+
+        struct ThreadWaker(Thread);
+
+        impl Wake for ThreadWaker {
+            fn wake(self: Arc<Self>) {
+                self.0.unpark();
+            }
+        }
+
+        let mut fut = pin!(fut);
+        let waker = Waker::from(Arc::new(ThreadWaker(thread::current())));
+        let mut cx = Context::from_waker(&waker);
+
+        loop {
+            match fut.as_mut().poll(&mut cx) {
+                Poll::Ready(r) => return Ok(r),
+                Poll::Pending => thread::park(),
+            }
+        }
     }
 }

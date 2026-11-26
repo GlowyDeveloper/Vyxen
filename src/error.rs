@@ -36,6 +36,8 @@ pub enum Error {
     FailedToInitVideoDecoder(String),
     FailedToSanitizeVideo(String),
 
+    NotWASMCompatabile,
+
     IoError(ErrorKind),
 }
 
@@ -141,6 +143,9 @@ impl std::fmt::Display for Error {
             }
             Error::FailedToSanitizeVideo(str) => {
                 write!(f, "Failed to remove metadata from mp4: {}", str)
+            }
+            Error::NotWASMCompatabile => {
+                write!(f, "This is not supported on WASM32")
             }
             Error::IoError(kind) => {
                 write!(f, "I/O error: {kind}")

@@ -299,7 +299,7 @@ impl Game {
             }
 
             #[cfg(not(target_arch = "wasm32"))]
-            match pollster::block_on(state.set_window_config(window, config)) {
+            match crate::block_on(state.set_window_config(window, config)).unwrap() {
                 Ok(s) => self.state = Some(s),
                 Err(e) => {
                     if let Some(mut err) = self.on_error.take() {
@@ -930,7 +930,8 @@ impl ApplicationHandler<State> for Game {
                 .unwrap(),
         );
 
-        let mut state = match pollster::block_on(State::new(window, self.ctx.config.clone())) {
+        let mut state = match crate::block_on(State::new(window, self.ctx.config.clone())).unwrap()
+        {
             Ok(state) => state,
             Err(e) => {
                 if let Some(mut err) = self.on_error.take() {

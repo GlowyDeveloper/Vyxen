@@ -169,7 +169,7 @@ let _ = game.run(|_game, _event_loop, _window_event| {
 
 After you'll get this window:
 
-<img width="50%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-1.png">
+<img width="50%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-1.png" alt="A window of a green block on a black background">
 
 Please note that,
  - (0, 0) is the center of the window
@@ -198,7 +198,7 @@ let _ = game.run_without_callback();
 
 Once that is added, the window is changed to this:
 
-<img width="30%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-2.png">
+<img width="30%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-2.png" alt="A window of a green block on a white background">
 
 ## Inputs
 
@@ -272,55 +272,11 @@ let _ = game.run(|_, event, _| {
 ## A Playable Example
 
 ```rust, no_run
-use vyxen::prelude::*;
-
-fn main() {
-    let mut game = Game::new();
-    let mut scene = Scene::new();
-    
-    let mut sprite = Sprite::new();
-    sprite.set_shape(Box::new(200.0, 20.0));
-    sprite.set_element_type(ElementType::Color(Color::from_rgb(0.2, 0.8, 0.3)));
-    
-    let mut node = Node::new("Foo".to_string());
-    node.add_component(sprite);
-    node.set_physics_process(move |node, _, dt, ctx| {
-        let speed = 20.0 * dt;
-        if ctx.is_held(KeyCode::KeyW) {
-            node.move_by(Vector2 {
-                x: 0.0,
-                y: speed * dt,
-            });
-        }
-        if ctx.is_held(KeyCode::KeyA) {
-            node.move_by(Vector2 {
-                x: -speed * dt,
-                y: 0.0,
-            });
-        }
-        if ctx.is_held(KeyCode::KeyS) {
-            node.move_by(Vector2 {
-                x: 0.0,
-                y: -speed * dt,
-            });
-        }
-        if ctx.is_held(KeyCode::KeyD) {
-            node.move_by(Vector2 {
-                x: speed * dt,
-                y: 0.0,
-            });
-        }
-    });
-    scene.add_node(node);
-    
-    game.load_scene(scene);
-    
-    game.run_without_callback().unwrap();
-}
+{{#include ../examples/readme/src/main.rs}}
 ```
 
 This how it should look like in the end:
 
-<img width="50%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-3.gif">
+<img width="50%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-3.gif" alt="A looping video of a green block moving around">
 
 Or instead you can play it [here](./examples/index.html) where the code is also explained bit by bit.

@@ -65,8 +65,6 @@ wgpu = { version = "30.0.2", features = ["webgl", "webgpu"] }
 cpal = { version = "0.18.2", features = ["wasm-bindgen"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-pollster = "1.0.1"
-
 gstreamer = "0.24.5"
 gstreamer-video = "0.24.5"
 gstreamer-app = "0.24.5"

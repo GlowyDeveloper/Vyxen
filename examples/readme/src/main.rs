@@ -16,28 +16,28 @@ fn main() {
     let mut node = Node::new("Foo".to_string());
     node.add_component(sprite);
     node.set_physics_process(move |node, _, dt, ctx| {
-        let speed = 20.0 * dt;
+        let speed = 200.0 * dt;
         if ctx.is_held(KeyCode::KeyW) {
             node.move_by(Vector2 {
                 x: 0.0,
-                y: speed * dt,
+                y: speed,
             });
         }
         if ctx.is_held(KeyCode::KeyA) {
             node.move_by(Vector2 {
-                x: -speed * dt,
+                x: -speed,
                 y: 0.0,
             });
         }
         if ctx.is_held(KeyCode::KeyS) {
             node.move_by(Vector2 {
                 x: 0.0,
-                y: -speed * dt,
+                y: -speed,
             });
         }
         if ctx.is_held(KeyCode::KeyD) {
             node.move_by(Vector2 {
-                x: speed * dt,
+                x: speed,
                 y: 0.0,
             });
         }

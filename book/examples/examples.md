@@ -1,6 +1,8 @@
 # Examples
 
-This folder contains multiple examples. These examples all work with the latest commit, but **may not work with the latest release**
+This folder contains multiple examples. These examples all work with the latest commit, but **may not work with the latest release**.
+
+Any example ending with an astrisk means the example is confirmed not compatible of the latest release.
 
 ## Ball Pit
 
@@ -15,7 +17,7 @@ cargo run -p ball-pit
 
 Or, you can also play it [here](./ball_pit.html)
 
-## Radio
+## Radio*
 
 Plays the portal 1 radio.
 
@@ -28,7 +30,7 @@ View the [source code](https://github.com/GlowyDeveloper/Vyxen/tree/master/examp
 
 Or, you can also play it [here](https://glowydeveloper.github.io/Vyxen/examples/radio.html)
 
-## Video Player
+## Video Player*
 
 Loads the user's selected video and plays the video.
 
