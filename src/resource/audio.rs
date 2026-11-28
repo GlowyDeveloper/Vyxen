@@ -1,4 +1,9 @@
-use crate::{AudioBus, error::Error, resource::Resource};
+use crate::{
+    AudioBus,
+    decoders::{AudioFormats, get_audio_format, wav::decode_wav},
+    error::Error,
+    resource::Resource,
+};
 use std::{
     any::Any,
     io::Cursor,
@@ -63,6 +68,12 @@ impl Resource for Audio {
     }
 
     fn load(data: &[u8]) -> Result<Self, Error> {
+        let audio_type = get_audio_format(data);
+        if audio_type == AudioFormats::Wav {
+            let result = decode_wav(data)?;
+            return Ok(Audio::new(result.data, result.sample_rate, result.channels));
+        }
+
         let mss = MediaSourceStream::new(Box::new(Cursor::new(data)), Default::default());
 
         let mut format = symphonia::default::get_probe()

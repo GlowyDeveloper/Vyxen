@@ -33,6 +33,23 @@ pub enum Error {
     FailedToDecodeAudio(String),
     FailedToOpenAudioDevice(String),
 
+    CantFindAudioFormat,
+    CantGetChannel,
+    CantGetSampleRate,
+    CantGetBitsPerSample,
+
+    MissingChunk(&'static str),
+    UnsupportedWavFormat(u16),
+    UnsupportedBitDepth(u16),
+    UnsupportedSubFormat([u8; 16]),
+    InvalidBlockAlign(u32, u16),
+    InvalidFmtChunkSize(u32),
+    InvalidExtensionSize(u16),
+    InvalidValidBitsPerSample(u16, u16),
+    InvalidChannelMask(u32, u16),
+    ArithmeticOverflow,
+    UnexpectedEof(usize, usize),
+
     FailedToInitVideoDecoder(String),
     FailedToSanitizeVideo(String),
 
@@ -146,6 +163,71 @@ impl std::fmt::Display for Error {
             }
             Error::NotWASMCompatabile => {
                 write!(f, "This is not supported on WASM32")
+            }
+            Error::CantFindAudioFormat => {
+                write!(f, "Cannot find audio format.")
+            }
+            Error::CantGetChannel => {
+                write!(f, "Cannot find audio channel count.")
+            }
+            Error::CantGetSampleRate => {
+                write!(f, "Cannot find audio sample rate.")
+            }
+            Error::CantGetBitsPerSample => {
+                write!(f, "Cannot find audio bbits per sample.")
+            }
+            Error::MissingChunk(name) => {
+                write!(f, "Missing required WAV chunk: \"{}\"", name)
+            }
+            Error::UnsupportedWavFormat(code) => {
+                write!(f, "Unsupported WAV format code: 0x{}", code)
+            }
+            Error::UnsupportedBitDepth(bits) => {
+                write!(f, "Unsupported bits-per-sample value: {}", bits)
+            }
+            Error::UnsupportedSubFormat(guid) => {
+                write!(
+                    f,
+                    "Unsupported WAVE_FORMAT_EXTENSIBLE sub-format GUID: {:#?}",
+                    guid
+                )
+            }
+            Error::InvalidBlockAlign(expected, found) => {
+                write!(
+                    f,
+                    "Invalid block align: expected {} bytes, found {}",
+                    expected, found
+                )
+            }
+            Error::InvalidFmtChunkSize(size) => {
+                write!(f, "Invalid \"fmt \" chunk size: {} bytes", size)
+            }
+            Error::InvalidExtensionSize(size) => {
+                write!(f, "Invalid format extension size: {} bytes", size)
+            }
+            Error::InvalidValidBitsPerSample(valid_bits, container_bits) => {
+                write!(
+                    f,
+                    "Invalid valid bits per sample: {} exceeds container size of {} bits",
+                    valid_bits, container_bits
+                )
+            }
+            Error::InvalidChannelMask(mask, channels) => {
+                write!(
+                    f,
+                    "Invalid channel mask 0x{:X}: set bit count does not match {} channel(s)",
+                    mask, channels
+                )
+            }
+            Error::ArithmeticOverflow => {
+                write!(f, "Arithmetic overflow while computing chunk offsets")
+            }
+            Error::UnexpectedEof(needed, available) => {
+                write!(
+                    f,
+                    "Unexpected end of data: tried to read {} byte(s), but only {} byte(s) are available",
+                    needed, available
+                )
             }
             Error::IoError(kind) => {
                 write!(f, "I/O error: {kind}")

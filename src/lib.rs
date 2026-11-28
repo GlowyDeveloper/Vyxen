@@ -14,6 +14,7 @@ pub mod prelude;
 /// Functions and enums for shape types.
 pub mod shape_type;
 
+pub(crate) mod decoders;
 pub(crate) mod geometry;
 pub(crate) mod node;
 pub(crate) mod renderer;

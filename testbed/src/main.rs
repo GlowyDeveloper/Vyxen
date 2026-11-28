@@ -3,7 +3,7 @@ use std::sync::Arc;
 use vyxen::{AudioBus, prelude::*};
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("debug")).init();
 
     let speed = 200.0;
 

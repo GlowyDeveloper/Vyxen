@@ -9,6 +9,8 @@
 - Video playback
 - New examples
 - Audio Busses
+- Custom decompressors
+  - WAV
 
 ### Fixes
 
@@ -20,6 +22,7 @@
 ### Other
 
 - Limited WASM to only draw at 2K for performance
+- Removed pollster from dependencies
 
 ## v0.2.1 (28/09/2026)
 
