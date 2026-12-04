@@ -1,6 +1,6 @@
 use crate::{
     AudioBus,
-    decoders::{AudioFormats, get_audio_format, wav::decode_wav},
+    decoders::{AudioFormats, flac::decode_flac, get_audio_format, wav::decode_wav},
     error::Error,
     resource::Resource,
 };
@@ -68,10 +68,16 @@ impl Resource for Audio {
     }
 
     fn load(data: &[u8]) -> Result<Self, Error> {
-        let audio_type = get_audio_format(data);
-        if audio_type == AudioFormats::Wav {
-            let result = decode_wav(data)?;
-            return Ok(Audio::new(result.data, result.sample_rate, result.channels));
+        match get_audio_format(data) {
+            AudioFormats::Wav => {
+                let result = decode_wav(data)?;
+                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
+            }
+            AudioFormats::Flac => {
+                let result = decode_flac(data)?;
+                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
+            }
+            _ => {}
         }
 
         let mss = MediaSourceStream::new(Box::new(Cursor::new(data)), Default::default());

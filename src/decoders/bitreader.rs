@@ -1,0 +1,117 @@
+use crate::error::Error;
+
+pub struct BitReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+    bit_buf: u64,
+    bit_count: u32,
+}
+
+impl<'a> BitReader<'a> {
+    pub fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0, bit_buf: 0, bit_count: 0 }
+    }
+
+    #[inline]
+    fn refill(&mut self) {
+        if let Some(chunk) = self.data.get(self.pos..self.pos + 8) {
+            let word = u64::from_be_bytes(chunk.try_into().unwrap());
+            self.bit_buf |= word >> self.bit_count;
+            self.pos += ((63 - self.bit_count) >> 3) as usize;
+            self.bit_count |= 56;
+        } else {
+            while self.bit_count <= 55 {
+                let Some(&byte) = self.data.get(self.pos) else { break };
+                self.pos += 1;
+                self.bit_buf |= (byte as u64) << (56 - self.bit_count);
+                self.bit_count += 8;
+            }
+        }
+    }
+
+    #[inline]
+    pub fn read_bits(&mut self, count: u8) -> Result<u64, Error> {
+        debug_assert!(count <= 56);
+        if count == 0 {
+            return Ok(0);
+        }
+        let count = count as u32;
+
+        if self.bit_count < count {
+            self.refill();
+            if self.bit_count < count {
+                return Err(Error::UnexpectedEof(self.pos, self.data.len()));
+            }
+        }
+
+        let result = self.bit_buf >> (64 - count);
+        self.bit_buf <<= count;
+        self.bit_count -= count;
+        Ok(result)
+    }
+
+    #[inline]
+    pub fn read_rice(&mut self, k: u32) -> Result<u32, Error> {
+        debug_assert!(k <= 31);
+        if self.bit_count < 48 {
+            self.refill();
+        }
+        let lz = self.bit_buf.leading_zeros();
+        let total = lz + 1 + k;
+        if total <= self.bit_count {
+            let low = ((self.bit_buf << (lz + 1)) >> 1) >> (63 - k);
+            self.bit_buf <<= total;
+            self.bit_count -= total;
+            return Ok((((lz as u64) << k) | low) as u32);
+        }
+        let q = self.read_unary()?;
+        let low = self.read_bits(k as u8)?;
+        Ok((((q as u64) << k) | low) as u32)
+    }
+
+    pub fn read_unary(&mut self) -> Result<u32, Error> {
+        let mut zeros = 0u32;
+        loop {
+            if self.bit_count == 0 {
+                self.refill();
+                if self.bit_count == 0 {
+                    return Err(Error::UnexpectedEof(self.pos, self.data.len()));
+                }
+            }
+
+            let lz = self.bit_buf.leading_zeros().min(self.bit_count);
+
+            if lz < self.bit_count {
+                zeros += lz;
+                let consumed = lz + 1;
+                self.bit_buf <<= consumed;
+                self.bit_count -= consumed;
+                return Ok(zeros);
+            } else {
+                zeros += self.bit_count;
+                self.bit_buf = 0;
+                self.bit_count = 0;
+            }
+        }
+    }
+
+    pub fn bits_read(&self) -> usize {
+        self.pos * 8 - self.bit_count as usize
+    }
+
+    pub fn bytes_consumed(&self) -> usize {
+        self.bits_read().div_ceil(8)
+    }
+
+    pub fn data_read(&self) -> &[u8] {
+        &self.data[0..self.bytes_consumed()]
+    }
+
+    pub fn drain_read(&mut self) -> &'a [u8] {
+        let bytes_consumed = self.bits_read() / 8;
+        let result = &self.data[..bytes_consumed];
+        self.data = &self.data[bytes_consumed..];
+        self.pos -= bytes_consumed;
+        result
+    }
+}

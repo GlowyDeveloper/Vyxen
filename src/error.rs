@@ -1,5 +1,3 @@
-use std::io::ErrorKind;
-
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub enum Error {
     RootNodeRemoval,
@@ -50,12 +48,26 @@ pub enum Error {
     ArithmeticOverflow,
     UnexpectedEof(usize, usize),
 
+    InvalidMetadataBlockType,
+    NoStreamInfoMetadata,
+    NotOnByteBoundry,
+    InvalidBlockSize,
+    InvalidFrequency,
+    InvalidChannelBits,
+    InvalidBitDepth,
+    AlignmentDrifted,
+    CrcMismatch,
+    InvalidSubFrameType(u8),
+    InvalidFixedPredictionOrder(u8),
+    InvalidLinearPredictionOrder(u8),
+    InvalidCodedResidual(String),
+
     FailedToInitVideoDecoder(String),
     FailedToSanitizeVideo(String),
 
     NotWASMCompatabile,
 
-    IoError(ErrorKind),
+    IoError(std::io::ErrorKind),
 }
 
 impl std::error::Error for Error {}
@@ -228,6 +240,63 @@ impl std::fmt::Display for Error {
                     "Unexpected end of data: tried to read {} byte(s), but only {} byte(s) are available",
                     needed, available
                 )
+            }
+            Error::InvalidMetadataBlockType => {
+                write!(f, "Metadata block of type 127 (Forbidden).")
+            }
+            Error::NoStreamInfoMetadata => {
+                write!(f, "Audio missing StreamInfo metadata block.")
+            }
+            Error::NotOnByteBoundry => {
+                write!(f, "Chunk is not on byte boundry")
+            }
+            Error::InvalidBlockSize => {
+                write!(f, "Block size 0 is not allowed.")
+            }
+            Error::InvalidFrequency => {
+                write!(f, "Sample Rate chosen is not supported by this format.")
+            }
+            Error::InvalidBitDepth => {
+                write!(f, "Bit depth is reserved and cannot be used")
+            }
+            Error::InvalidChannelBits => {
+                write!(f, "Channel bits is reserved and cannot be used")
+            }
+            Error::AlignmentDrifted => {
+                write!(
+                    f,
+                    "The byte alignment has drifted. This either means there's an issue in an audio file or the audio decoder drifted."
+                )
+            }
+            Error::CrcMismatch => {
+                write!(
+                    f,
+                    "The computed crc does not match crc inside the audio file"
+                )
+            }
+            Error::InvalidSubFrameType(subframe) => {
+                write!(
+                    f,
+                    "This sub frame type ({}) is not allowed by FLAC",
+                    subframe
+                )
+            }
+            Error::InvalidFixedPredictionOrder(order) => {
+                write!(
+                    f,
+                    "Order ({}) is not allowed by FLAC and shouldn't occur.",
+                    order
+                )
+            }
+            Error::InvalidLinearPredictionOrder(order) => {
+                write!(
+                    f,
+                    "LPC order ({}) is not allowed by FLAC (must be 1..=32).",
+                    order
+                )
+            }
+            Error::InvalidCodedResidual(str) => {
+                write!(f, "Coded Residual is invalid: {}", str)
             }
             Error::IoError(kind) => {
                 write!(f, "I/O error: {kind}")

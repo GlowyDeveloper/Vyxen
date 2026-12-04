@@ -67,7 +67,6 @@ fn main() {
             let path_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let path = Path::new(&path_str);
 
-            // Clang echoes back the bare filename without a parent directory if it cannot find the file
             if path_str != builtin_lib && path.exists() {
                 if let Some(dir) = path.parent() {
                     println!("cargo::rustc-link-search=native={}", dir.display());
