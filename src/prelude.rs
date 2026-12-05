@@ -1,4 +1,5 @@
 pub use crate::colors::*;
+pub use crate::error::*;
 pub use crate::inputs::*;
 pub use crate::physics2d::*;
 pub use crate::{

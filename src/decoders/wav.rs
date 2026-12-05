@@ -1,5 +1,6 @@
 use crate::{
-    decoders::{AudioRes, find_chunk, read_u16_le, read_u32_le, sample_divisor}, error::Error,
+    decoders::{AudioRes, find_chunk, read_u16_le, read_u32_le, sample_divisor},
+    error::AudioError,
 };
 use log::debug;
 
@@ -19,7 +20,7 @@ pub const MULAW_GUID: [u8; 16] = [
     0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
 ];
 
-pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, Error> {
+pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     let (fmt_pos, _fmt_size) = find_chunk(bytes, b"fmt ", "fmt ")?;
 
     let channels = read_u16_le(bytes, fmt_pos + 0xA)?;
@@ -36,7 +37,7 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, Error> {
     let (data_pos, sample_amount) = find_chunk(bytes, b"data", "data")?;
 
     if bits_per_sample == 0 || bits_per_sample % 8 != 0 {
-        return Err(Error::UnsupportedBitDepth(bits_per_sample));
+        return Err(AudioError::UnsupportedBitDepth(bits_per_sample));
     }
     let sample_size_bytes = bits_per_sample / 8;
 
@@ -56,18 +57,24 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, Error> {
     let expected_block_align = channels as u32 * bits_per_sample as u32 / 8;
 
     if block_align as u32 != expected_block_align {
-        return Err(Error::InvalidBlockAlign(expected_block_align, block_align));
+        return Err(AudioError::InvalidBlockAlign(
+            expected_block_align,
+            block_align,
+        ));
     }
 
-    let start = data_pos.checked_add(8).ok_or(Error::ArithmeticOverflow)?;
+    let start = data_pos
+        .checked_add(8)
+        .ok_or(AudioError::ArithmeticOverflow)?;
 
     let end = start
         .checked_add(sample_amount as usize)
-        .ok_or(Error::ArithmeticOverflow)?;
+        .ok_or(AudioError::ArithmeticOverflow)?;
 
-    let data = bytes
-        .get(start..end)
-        .ok_or(Error::UnexpectedEof(sample_amount as usize, bytes.len()))?;
+    let data = bytes.get(start..end).ok_or(AudioError::UnexpectedEof(
+        sample_amount as usize,
+        bytes.len(),
+    ))?;
 
     let mut samples: Vec<f32> = Vec::with_capacity(data.len() / sample_size_bytes as usize);
 
@@ -77,7 +84,7 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, Error> {
             0x3 => decode_ieee_sample(chunk, bits_per_sample),
             0x6 => decode_alaw_sample(chunk),
             0x7 => decode_mulaw_sample(chunk),
-            _ => Err(Error::UnsupportedWavFormat(format)),
+            _ => Err(AudioError::UnsupportedWavFormat(format)),
         }?;
 
         samples.push(sample);
@@ -90,7 +97,7 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, Error> {
     })
 }
 
-pub fn decode_pcm_sample(chunk: &[u8], bits: u16) -> Result<f32, Error> {
+pub fn decode_pcm_sample(chunk: &[u8], bits: u16) -> Result<f32, AudioError> {
     let divisor = sample_divisor(bits as u8)?;
     let sample = match bits {
         8 => (chunk[0] as f32 - 128.0) / divisor,
@@ -103,25 +110,25 @@ pub fn decode_pcm_sample(chunk: &[u8], bits: u16) -> Result<f32, Error> {
             signed as f32 / divisor
         }
         32 => i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as f32 / divisor,
-        _ => return Err(Error::UnsupportedBitDepth(bits)),
+        _ => return Err(AudioError::UnsupportedBitDepth(bits)),
     };
 
     Ok(sample)
 }
 
-pub fn decode_ieee_sample(chunk: &[u8], bits: u16) -> Result<f32, Error> {
+pub fn decode_ieee_sample(chunk: &[u8], bits: u16) -> Result<f32, AudioError> {
     let sample = match bits {
         32 => f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]),
         64 => f64::from_le_bytes([
             chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
         ]) as f32,
-        _ => return Err(Error::UnsupportedBitDepth(bits)),
+        _ => return Err(AudioError::UnsupportedBitDepth(bits)),
     };
 
     Ok(sample)
 }
 
-pub fn decode_alaw_sample(chunk: &[u8]) -> Result<f32, Error> {
+pub fn decode_alaw_sample(chunk: &[u8]) -> Result<f32, AudioError> {
     let a_val = chunk[0] ^ 0x55;
 
     let sign = a_val & 0x80;
@@ -140,7 +147,7 @@ pub fn decode_alaw_sample(chunk: &[u8]) -> Result<f32, Error> {
     Ok(sample as f32 / 32768.0)
 }
 
-pub fn decode_mulaw_sample(chunk: &[u8]) -> Result<f32, Error> {
+pub fn decode_mulaw_sample(chunk: &[u8]) -> Result<f32, AudioError> {
     let u_val = !chunk[0];
 
     let sign = u_val & 0x80;
@@ -163,17 +170,17 @@ pub fn decode_wfe_format(
     fmt_pos: usize,
     channels: u16,
     bits_per_sample: u16,
-) -> Result<u16, Error> {
+) -> Result<u16, AudioError> {
     let fmt_size = read_u32_le(bytes, fmt_pos + 4)?;
 
     if fmt_size < 40 {
-        return Err(Error::InvalidFmtChunkSize(fmt_size));
+        return Err(AudioError::InvalidFmtChunkSize(fmt_size));
     }
 
     let extension_size = read_u16_le(bytes, fmt_pos + 0x18)?;
 
     if extension_size < 22 {
-        return Err(Error::InvalidExtensionSize(extension_size));
+        return Err(AudioError::InvalidExtensionSize(extension_size));
     }
 
     let valid_bits = read_u16_le(bytes, fmt_pos + 0x1A)?;
@@ -182,7 +189,7 @@ pub fn decode_wfe_format(
 
     let guid = bytes
         .get(fmt_pos + 0x20..fmt_pos + 0x30)
-        .ok_or(Error::UnexpectedEof(16, bytes.len()))?;
+        .ok_or(AudioError::UnexpectedEof(16, bytes.len()))?;
 
     debug!(
         "WAVE_FORMAT_EXTENSIBLE:
@@ -191,14 +198,14 @@ pub fn decode_wfe_format(
     );
 
     if valid_bits == 0 || valid_bits > bits_per_sample {
-        return Err(Error::InvalidValidBitsPerSample(
+        return Err(AudioError::InvalidValidBitsPerSample(
             valid_bits,
             bits_per_sample,
         ));
     }
 
     if channel_mask != 0 && channel_mask.count_ones() as u16 != channels {
-        return Err(Error::InvalidChannelMask(channel_mask, channels));
+        return Err(AudioError::InvalidChannelMask(channel_mask, channels));
     }
 
     let resolved = if guid == PCM_GUID {
@@ -212,7 +219,7 @@ pub fn decode_wfe_format(
     } else {
         let mut guid_bytes = [0u8; 16];
         guid_bytes.copy_from_slice(guid);
-        return Err(Error::UnsupportedSubFormat(guid_bytes));
+        return Err(AudioError::UnsupportedSubFormat(guid_bytes));
     };
 
     debug!("WAVE_FORMAT_EXTENSIBLE resolved to format 0x{resolved:x}");

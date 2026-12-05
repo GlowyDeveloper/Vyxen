@@ -5,7 +5,11 @@ const fn crc8_table() -> [u8; 256] {
         let mut crc = i as u8;
         let mut _bit = 0;
         while _bit < 8 {
-            crc = if crc & 0x80 != 0 { (crc << 1) ^ 0x07 } else { crc << 1 };
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x07
+            } else {
+                crc << 1
+            };
             _bit += 1;
         }
         table[i] = crc;
@@ -23,7 +27,11 @@ const fn crc16_tables() -> [[u16; 256]; 8] {
         let mut crc = (i as u16) << 8;
         let mut _bit = 0;
         while _bit < 8 {
-            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x8005 } else { crc << 1 };
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x8005
+            } else {
+                crc << 1
+            };
             _bit += 1;
         }
         t[0][i] = crc;
@@ -45,7 +53,9 @@ const fn crc16_tables() -> [[u16; 256]; 8] {
 static CRC16_TABLES: [[u16; 256]; 8] = crc16_tables();
 
 pub fn crc8(bytes: &[u8]) -> u8 {
-    bytes.iter().fold(0u8, |crc, &b| CRC8_TABLE[(crc ^ b) as usize])
+    bytes
+        .iter()
+        .fold(0u8, |crc, &b| CRC8_TABLE[(crc ^ b) as usize])
 }
 
 pub fn crc16(bytes: &[u8]) -> u16 {

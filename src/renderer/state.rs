@@ -1,6 +1,6 @@
 use crate::{
     Camera, ElementType, FrameCap, Node, Sprite, Texture, UiElement, Vector2, WindowConfig,
-    error::Error,
+    error::{Error, RendererError},
     renderer::{
         gpu_texture::{self, GpuTexture},
         raws::{
@@ -82,7 +82,10 @@ pub struct State {
 }
 
 impl State {
-    pub async fn new(window: Arc<Window>, custom_config: WindowConfig) -> Result<State, Error> {
+    pub async fn new(
+        window: Arc<Window>,
+        custom_config: WindowConfig,
+    ) -> Result<State, RendererError> {
         let size = window.inner_size();
 
         #[allow(unused_mut)]
@@ -111,14 +114,14 @@ impl State {
                 });
                 instance
                     .create_surface(window.clone())
-                    .map_err(|e| Error::SurfaceCreation(e.to_string()))?
+                    .map_err(|e| RendererError::SurfaceCreation(e.to_string()))?
             }
         };
 
         #[cfg(not(target_arch = "wasm32"))]
         let surface = instance
             .create_surface(window.clone())
-            .map_err(|e| Error::SurfaceCreation(e.to_string()))?;
+            .map_err(|e| RendererError::SurfaceCreation(e.to_string()))?;
 
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
@@ -128,11 +131,11 @@ impl State {
                 apply_limit_buckets: true,
             })
             .await
-            .map_err(|e| Error::RequestingAdapter(e.to_string()))?;
+            .map_err(|e| RendererError::RequestingAdapter(e.to_string()))?;
 
         let required_features = if custom_config.debug {
             if !adapter.features().contains(wgpu::Features::PRIMITIVE_INDEX) {
-                return Err(Error::RequestingDevice(
+                return Err(RendererError::RequestingDevice(
                     "Debug rendering requires the PRIMITIVE_INDEX GPU feature.".into(),
                 ));
             }
@@ -156,7 +159,7 @@ impl State {
                 trace: wgpu::Trace::Off,
             })
             .await
-            .map_err(|e| Error::RequestingDevice(e.to_string()))?;
+            .map_err(|e| RendererError::RequestingDevice(e.to_string()))?;
 
         let surface_caps = surface.get_capabilities(&adapter);
         let surface_format = surface_caps
@@ -1157,7 +1160,7 @@ impl State {
         }
     }
 
-    pub fn render(&mut self) -> Result<(), Error> {
+    pub fn render(&mut self) -> Result<(), RendererError> {
         let now = Instant::now();
         let dt = (now - self.last_frame_instant).as_secs_f32();
         self.last_frame_instant = now;
@@ -1188,7 +1191,7 @@ impl State {
                 return Ok(());
             }
             wgpu::CurrentSurfaceTexture::Lost => {
-                return Err(Error::DeviceLost);
+                return Err(RendererError::DeviceLost);
             }
         };
 
@@ -1277,14 +1280,14 @@ impl State {
 
                         if vertex_offset + vertex_padded_len as u64 > MAX_SPRITE_VERTEX_BUFFER_SIZE
                         {
-                            return Err(Error::IndexOverflow(
+                            return Err(RendererError::IndexOverflow(
                                 *id,
                                 vertex_offset + vertex_padded_len as u64,
                                 MAX_SPRITE_VERTEX_BUFFER_SIZE,
                             ));
                         }
                         if index_offset + index_padded_len as u64 > MAX_SPRITE_INDEX_BUFFER_SIZE {
-                            return Err(Error::IndexOverflow(
+                            return Err(RendererError::IndexOverflow(
                                 *id,
                                 index_offset + index_padded_len as u64,
                                 MAX_SPRITE_INDEX_BUFFER_SIZE,
@@ -1335,14 +1338,14 @@ impl State {
                                 triangles.len() * std::mem::size_of::<DebugTriangle>();
 
                             if debug_offset + debug_bytes as u64 > MAX_SPRITE_INDEX_BUFFER_SIZE {
-                                return Err(Error::IndexOverflow(
+                                return Err(RendererError::IndexOverflow(
                                     *id,
                                     debug_offset + debug_bytes as u64,
                                     MAX_SPRITE_INDEX_BUFFER_SIZE,
                                 ));
                             }
                             if debug_draw_index as usize >= MAX_DEBUG_DRAWS {
-                                return Err(Error::IndexOverflow(
+                                return Err(RendererError::IndexOverflow(
                                     *id,
                                     debug_draw_index as u64 + 1,
                                     MAX_DEBUG_DRAWS as u64,
@@ -1447,14 +1450,14 @@ impl State {
 
                         if vertex_offset + vertex_padded_len as u64 > MAX_SPRITE_VERTEX_BUFFER_SIZE
                         {
-                            return Err(Error::IndexOverflow(
+                            return Err(RendererError::IndexOverflow(
                                 *id,
                                 vertex_offset + vertex_padded_len as u64,
                                 MAX_SPRITE_VERTEX_BUFFER_SIZE,
                             ));
                         }
                         if index_offset + index_padded_len as u64 > MAX_SPRITE_INDEX_BUFFER_SIZE {
-                            return Err(Error::IndexOverflow(
+                            return Err(RendererError::IndexOverflow(
                                 *id,
                                 index_offset + index_padded_len as u64,
                                 MAX_SPRITE_INDEX_BUFFER_SIZE,
@@ -1505,14 +1508,14 @@ impl State {
                                 triangles.len() * std::mem::size_of::<DebugTriangle>();
 
                             if debug_offset + debug_bytes as u64 > MAX_SPRITE_INDEX_BUFFER_SIZE {
-                                return Err(Error::IndexOverflow(
+                                return Err(RendererError::IndexOverflow(
                                     *id,
                                     debug_offset + debug_bytes as u64,
                                     MAX_SPRITE_INDEX_BUFFER_SIZE,
                                 ));
                             }
                             if debug_draw_index as usize >= MAX_DEBUG_DRAWS {
-                                return Err(Error::IndexOverflow(
+                                return Err(RendererError::IndexOverflow(
                                     *id,
                                     debug_draw_index as u64 + 1,
                                     MAX_DEBUG_DRAWS as u64,

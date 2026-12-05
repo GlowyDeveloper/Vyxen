@@ -30,7 +30,7 @@ pub trait Resource: Sized {
 #[allow(unused)]
 pub fn load_path<T: Resource>(path: impl AsRef<Path>) -> Result<T, Error> {
     #[cfg(target_arch = "wasm32")]
-    return Err(Error::NoFileSystem);
+    return Err(crate::error::CoreError::NotWASMCompatabile.into());
 
     let data = std::fs::read(path)?;
     load_data::<T>(&data)

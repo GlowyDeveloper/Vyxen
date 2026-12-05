@@ -11,6 +11,8 @@
 - Audio Busses
 - Custom decompressors
   - WAV
+  - FLAC
+- More error types
 
 ### Fixes
 

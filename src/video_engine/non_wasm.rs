@@ -1,4 +1,4 @@
-use crate::{AudioHandle, Video, error::Error, resource::video::RawFrame};
+use crate::{AudioHandle, Video, error::VideoError, resource::video::RawFrame};
 use gstreamer::prelude::*;
 use std::{
     collections::HashMap,
@@ -35,8 +35,8 @@ pub struct VideoEngine {
 
 impl VideoEngine {
     /// Creates a new video engine.
-    pub fn new(audio: Option<AudioHandle>) -> Result<Self, Error> {
-        gstreamer::init().map_err(|e| Error::FailedToInitVideoDecoder(e.to_string()))?;
+    pub fn new(audio: Option<AudioHandle>) -> Result<Self, VideoError> {
+        gstreamer::init().map_err(|e| VideoError::FailedToInitVideoDecoder(e.to_string()))?;
         Ok(Self {
             pipelines: Arc::new(Mutex::new(HashMap::new())),
             audio,

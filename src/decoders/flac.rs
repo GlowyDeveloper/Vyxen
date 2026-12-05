@@ -1,7 +1,11 @@
 use crate::{
     decoders::{
-        AudioRes, bitreader::BitReader, crc::{crc8, crc16}, read_u64_be, sample_divisor
-    }, error::Error,
+        AudioRes,
+        bitreader::BitReader,
+        crc::{crc8, crc16},
+        read_u64_be, sample_divisor,
+    },
+    error::AudioError,
 };
 use log::debug;
 
@@ -20,7 +24,7 @@ pub struct StreamInfo {
     pub interchannel_samples: u64,
 }
 
-pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamInfo, Error> {
+pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamInfo, AudioError> {
     let packed = read_u64_be(data, offset + 10)?;
 
     let sample_rate = ((packed >> 44) & 0xFFFFF) as u32;
@@ -39,7 +43,7 @@ pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamIn
     })
 }
 
-pub fn read_utf8_uint(reader: &mut BitReader) -> Result<u64, Error> {
+pub fn read_utf8_uint(reader: &mut BitReader) -> Result<u64, AudioError> {
     let first = reader.read_bits(8)? as u8;
 
     if first & 0x80 == 0 {
@@ -55,7 +59,7 @@ pub fn read_utf8_uint(reader: &mut BitReader) -> Result<u64, Error> {
     }
 
     if !(2..=7).contains(&count) {
-        return Err(Error::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize);
     }
 
     let mut value = (first & (0x7F >> count)) as u64;
@@ -64,7 +68,7 @@ pub fn read_utf8_uint(reader: &mut BitReader) -> Result<u64, Error> {
         let byte = reader.read_bits(8)? as u8;
 
         if byte & 0xC0 != 0x80 {
-            return Err(Error::InvalidBlockSize);
+            return Err(AudioError::InvalidBlockSize);
         }
 
         value = (value << 6) | (byte & 0x3F) as u64;
@@ -73,16 +77,14 @@ pub fn read_utf8_uint(reader: &mut BitReader) -> Result<u64, Error> {
     Ok(value)
 }
 
-pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
+pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     let mut offset = 0x4;
     let mut stream_info = None;
     loop {
         let is_last = (bytes[offset] & 0x80) != 0;
         let type_u8 = bytes[offset] & 0x7F;
 
-        let size = u32::from_be_bytes([0, bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3]]);
+        let size = u32::from_be_bytes([0, bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]);
 
         offset += 4;
 
@@ -100,7 +102,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
     debug!("{:#?}", stream_info);
 
     if stream_info.is_none() {
-        return Err(Error::NoStreamInfoMetadata);
+        return Err(AudioError::NoStreamInfoMetadata);
     }
     let stream_info = stream_info.unwrap();
 
@@ -108,8 +110,9 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
 
     let mut reader = BitReader::new(&bytes[offset..]);
 
-    let mut samples: Vec<f32> =
-        Vec::with_capacity(stream_info.interchannel_samples as usize * stream_info.channels as usize);
+    let mut samples: Vec<f32> = Vec::with_capacity(
+        stream_info.interchannel_samples as usize * stream_info.channels as usize,
+    );
 
     let mut chans: Vec<Vec<i32>> = vec![Vec::new(); 8];
 
@@ -118,16 +121,14 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
     while consumed < len {
         let sync_code = reader.read_bits(16)?;
         if sync_code != 0xFFF8 && sync_code != 0xFFF9 {
-            return Err(Error::NotOnByteBoundry);
+            return Err(AudioError::NotOnByteBoundry);
         }
 
         let block_size_bits_unchanged = reader.read_bits(4)? as u8;
         let mut block_size_bits: (u32, bool) = match block_size_bits_unchanged {
-            0b0000 => Err(Error::InvalidBlockSize),
+            0b0000 => Err(AudioError::InvalidBlockSize),
             0b0001 => Ok((192, false)),
-            0b0010..=0b0101 => {
-                Ok((144 * (2_u32.pow(block_size_bits_unchanged as u32)), false))
-            }
+            0b0010..=0b0101 => Ok((144 * (2_u32.pow(block_size_bits_unchanged as u32)), false)),
             0b0110 | 0b0111 => Ok((block_size_bits_unchanged as u32, true)),
             _ => Ok((2_u32.pow(block_size_bits_unchanged as u32), false)),
         }?;
@@ -147,7 +148,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
             0b1010 => Ok((48000, false)),
             0b1011 => Ok((96000, false)),
             0b1100..=0b1110 => Ok((sample_rate_bits_unchanged as u32, true)),
-            _ => Err(Error::InvalidFrequency),
+            _ => Err(AudioError::InvalidFrequency),
         }?;
 
         let (channel_amount, channel_side): (u8, Option<StereoStored>) =
@@ -163,7 +164,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
                 0b1000 => Ok((2, Some(StereoStored::Left))),
                 0b1001 => Ok((2, Some(StereoStored::Right))),
                 0b1010 => Ok((2, Some(StereoStored::Mid))),
-                _ => Err(Error::InvalidChannelBits),
+                _ => Err(AudioError::InvalidChannelBits),
             }?;
 
         let bit_depth = match reader.read_bits(3)? {
@@ -174,11 +175,11 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
             0b101 => Ok(20),
             0b110 => Ok(24),
             0b111 => Ok(32),
-            _ => Err(Error::InvalidBitDepth),
+            _ => Err(AudioError::InvalidBitDepth),
         }?;
 
         if reader.read_bits(1)? == 1 {
-            return Err(Error::AlignmentDrifted);
+            return Err(AudioError::AlignmentDrifted);
         }
 
         let _full_coded_number = read_utf8_uint(&mut reader)?;
@@ -199,13 +200,9 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
 
         if sample_rate_bits.1 {
             let bits_to_drop = match sample_rate_bits_unchanged {
-                0b1100 => {
-                    8
-                }
-                0b1101 | 0b1110 => {
-                    16
-                }
-                _ => 0
+                0b1100 => 8,
+                0b1101 | 0b1110 => 16,
+                _ => 0,
             };
             reader.read_bits(bits_to_drop)?;
         }
@@ -214,7 +211,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
         let crc_byte = reader.read_bits(8)? as u8;
 
         if computed != crc_byte {
-            return Err(Error::CrcMismatch);
+            return Err(AudioError::CrcMismatch);
         }
 
         let block_size = block_size_bits.0 as usize;
@@ -240,7 +237,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
             let padding = reader.read_bits(padding_bits as u8)?;
 
             if padding != 0 {
-                return Err(Error::AlignmentDrifted);
+                return Err(AudioError::AlignmentDrifted);
             }
         }
 
@@ -253,7 +250,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
         let stored_crc = reader.read_bits(16)? as u16;
 
         if computed_crc != stored_crc {
-            return Err(Error::CrcMismatch);
+            return Err(AudioError::CrcMismatch);
         }
 
         reader.drain_read();
@@ -276,7 +273,12 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
     })
 }
 
-pub fn write_interleaved(out: &mut [f32], chans: &[Vec<i32>], side: Option<&StereoStored>, recip: f32) {
+pub fn write_interleaved(
+    out: &mut [f32],
+    chans: &[Vec<i32>],
+    side: Option<&StereoStored>,
+    recip: f32,
+) {
     match (chans, side) {
         ([a, b], Some(StereoStored::Left)) => {
             for ((o, &l), &s) in out.chunks_exact_mut(2).zip(a).zip(b) {
@@ -325,11 +327,15 @@ pub fn sign_extend(raw: u32, bits: u32) -> i32 {
 }
 
 #[inline]
-pub fn read_signed(reader: &mut BitReader, bits: u32) -> Result<i32, Error> {
+pub fn read_signed(reader: &mut BitReader, bits: u32) -> Result<i32, AudioError> {
     Ok(sign_extend(reader.read_bits(bits as u8)? as u32, bits))
 }
 
-pub fn decode_subframe(reader: &mut BitReader, buf: &mut [i32], bits: u8) -> Result<(), Error> {
+pub fn decode_subframe(
+    reader: &mut BitReader,
+    buf: &mut [i32],
+    bits: u8,
+) -> Result<(), AudioError> {
     let header = reader.read_bits(8)? as u8;
     let kind = (header >> 1) & 0x3F;
 
@@ -340,11 +346,11 @@ pub fn decode_subframe(reader: &mut BitReader, buf: &mut [i32], bits: u8) -> Res
     };
 
     if wasted >= bits as u32 {
-        return Err(Error::InvalidBitDepth);
+        return Err(AudioError::InvalidBitDepth);
     }
     let eff = bits as u32 - wasted;
     if eff > 32 {
-        return Err(Error::InvalidBitDepth);
+        return Err(AudioError::InvalidBitDepth);
     }
 
     match kind {
@@ -357,11 +363,11 @@ pub fn decode_subframe(reader: &mut BitReader, buf: &mut [i32], bits: u8) -> Res
                 *s = read_signed(reader, eff)?;
             }
         }
-        0b000010..=0b000111 => return Err(Error::InvalidSubFrameType(kind)),
+        0b000010..=0b000111 => return Err(AudioError::InvalidSubFrameType(kind)),
         0b001000..=0b001100 => {
             let order = (kind - 0b001000) as usize;
             if order > buf.len() {
-                return Err(Error::InvalidBlockSize);
+                return Err(AudioError::InvalidBlockSize);
             }
             for s in &mut buf[..order] {
                 *s = read_signed(reader, eff)?;
@@ -369,11 +375,11 @@ pub fn decode_subframe(reader: &mut BitReader, buf: &mut [i32], bits: u8) -> Res
             decode_residuals(reader, buf, order)?;
             fixed_restore(buf, order);
         }
-        0b001101..=0b011111 => return Err(Error::InvalidSubFrameType(kind)),
+        0b001101..=0b011111 => return Err(AudioError::InvalidSubFrameType(kind)),
         _ => {
             let order = (kind - 31) as usize;
             if order > buf.len() {
-                return Err(Error::InvalidBlockSize);
+                return Err(AudioError::InvalidBlockSize);
             }
             for s in &mut buf[..order] {
                 *s = read_signed(reader, eff)?;
@@ -381,7 +387,7 @@ pub fn decode_subframe(reader: &mut BitReader, buf: &mut [i32], bits: u8) -> Res
 
             let precision_raw = reader.read_bits(4)? as u32;
             if precision_raw == 0b1111 {
-                return Err(Error::InvalidBitDepth);
+                return Err(AudioError::InvalidBitDepth);
             }
             let precision = precision_raw + 1;
             let shift = sign_extend(reader.read_bits(5)? as u32, 5);
@@ -412,12 +418,16 @@ pub fn decode_subframe(reader: &mut BitReader, buf: &mut [i32], bits: u8) -> Res
     Ok(())
 }
 
-pub fn decode_residuals(reader: &mut BitReader, buf: &mut [i32], order: usize) -> Result<(), Error> {
+pub fn decode_residuals(
+    reader: &mut BitReader,
+    buf: &mut [i32],
+    order: usize,
+) -> Result<(), AudioError> {
     let coded_residual = reader.read_bits(2)?;
     let param_bits = match coded_residual {
         0b00 => Ok(4_u8),
         0b01 => Ok(5_u8),
-        _ => Err(Error::InvalidCodedResidual(format!(
+        _ => Err(AudioError::InvalidCodedResidual(format!(
             "method {} is not allowed",
             coded_residual
         ))),
@@ -429,16 +439,20 @@ pub fn decode_residuals(reader: &mut BitReader, buf: &mut [i32], order: usize) -
     let block_size = buf.len();
 
     if !block_size.is_multiple_of(partitions) {
-        return Err(Error::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize);
     }
     let per_partition = block_size / partitions;
     if per_partition < order {
-        return Err(Error::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize);
     }
 
     let mut pos = order;
     for p in 0..partitions {
-        let count = if p == 0 { per_partition - order } else { per_partition };
+        let count = if p == 0 {
+            per_partition - order
+        } else {
+            per_partition
+        };
         let part = &mut buf[pos..pos + count];
         pos += count;
 
@@ -546,7 +560,11 @@ pub fn lpc_wide(buf: &mut [i32], c: &[i32], shift: i32) {
         for (&k, &x) in c.iter().zip(&buf[i - n..i]) {
             sum += k as i64 * x as i64;
         }
-        let pred = (if shift >= 0 { sum >> shift } else { sum << (-shift) }) as i32;
+        let pred = (if shift >= 0 {
+            sum >> shift
+        } else {
+            sum << (-shift)
+        }) as i32;
         buf[i] = buf[i].wrapping_add(pred);
     }
 }

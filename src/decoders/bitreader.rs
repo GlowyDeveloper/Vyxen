@@ -1,4 +1,4 @@
-use crate::error::Error;
+use crate::error::AudioError;
 
 pub struct BitReader<'a> {
     data: &'a [u8],
@@ -9,7 +9,12 @@ pub struct BitReader<'a> {
 
 impl<'a> BitReader<'a> {
     pub fn new(data: &'a [u8]) -> Self {
-        Self { data, pos: 0, bit_buf: 0, bit_count: 0 }
+        Self {
+            data,
+            pos: 0,
+            bit_buf: 0,
+            bit_count: 0,
+        }
     }
 
     #[inline]
@@ -21,7 +26,9 @@ impl<'a> BitReader<'a> {
             self.bit_count |= 56;
         } else {
             while self.bit_count <= 55 {
-                let Some(&byte) = self.data.get(self.pos) else { break };
+                let Some(&byte) = self.data.get(self.pos) else {
+                    break;
+                };
                 self.pos += 1;
                 self.bit_buf |= (byte as u64) << (56 - self.bit_count);
                 self.bit_count += 8;
@@ -30,7 +37,7 @@ impl<'a> BitReader<'a> {
     }
 
     #[inline]
-    pub fn read_bits(&mut self, count: u8) -> Result<u64, Error> {
+    pub fn read_bits(&mut self, count: u8) -> Result<u64, AudioError> {
         debug_assert!(count <= 56);
         if count == 0 {
             return Ok(0);
@@ -40,7 +47,7 @@ impl<'a> BitReader<'a> {
         if self.bit_count < count {
             self.refill();
             if self.bit_count < count {
-                return Err(Error::UnexpectedEof(self.pos, self.data.len()));
+                return Err(AudioError::UnexpectedEof(self.pos, self.data.len()));
             }
         }
 
@@ -51,7 +58,7 @@ impl<'a> BitReader<'a> {
     }
 
     #[inline]
-    pub fn read_rice(&mut self, k: u32) -> Result<u32, Error> {
+    pub fn read_rice(&mut self, k: u32) -> Result<u32, AudioError> {
         debug_assert!(k <= 31);
         if self.bit_count < 48 {
             self.refill();
@@ -69,13 +76,13 @@ impl<'a> BitReader<'a> {
         Ok((((q as u64) << k) | low) as u32)
     }
 
-    pub fn read_unary(&mut self) -> Result<u32, Error> {
+    pub fn read_unary(&mut self) -> Result<u32, AudioError> {
         let mut zeros = 0u32;
         loop {
             if self.bit_count == 0 {
                 self.refill();
                 if self.bit_count == 0 {
-                    return Err(Error::UnexpectedEof(self.pos, self.data.len()));
+                    return Err(AudioError::UnexpectedEof(self.pos, self.data.len()));
                 }
             }
 

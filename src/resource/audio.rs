@@ -1,7 +1,7 @@
 use crate::{
     AudioBus,
     decoders::{AudioFormats, flac::decode_flac, get_audio_format, wav::decode_wav},
-    error::Error,
+    error::{AudioError, Error},
     resource::Resource,
 };
 use std::{
@@ -89,22 +89,22 @@ impl Resource for Audio {
                 FormatOptions::default(),
                 MetadataOptions::default(),
             )
-            .map_err(|e| Error::FailedAudioProbe(e.to_string()))?;
+            .map_err(|e| AudioError::FailedAudioProbe(e.to_string()))?;
 
         let track = format
             .default_track(TrackType::Audio)
-            .ok_or(Error::NoAudioTrack)?;
+            .ok_or(AudioError::NoAudioTrack)?;
         let track_id = track.id;
 
         let params = track
             .codec_params
             .as_ref()
             .and_then(|p| p.audio())
-            .ok_or(Error::NoAudioCodec)?;
+            .ok_or(AudioError::NoAudioCodec)?;
 
         let mut decoder = symphonia::default::get_codecs()
             .make_audio_decoder(params, &AudioDecoderOptions::default())
-            .map_err(|e| Error::FailedToCreateAudioDecoder(e.to_string()))?;
+            .map_err(|e| AudioError::FailedToCreateAudioDecoder(e.to_string()))?;
 
         let mut samples: Vec<f32> = Vec::new();
         let mut scratch: Vec<f32> = Vec::new();
@@ -112,7 +112,7 @@ impl Resource for Audio {
 
         while let Some(packet) = format
             .next_packet()
-            .map_err(|e| Error::FailedAudioProbe(e.to_string()))?
+            .map_err(|e| AudioError::FailedAudioProbe(e.to_string()))?
         {
             if packet.track_id != track_id {
                 continue;
@@ -128,11 +128,11 @@ impl Resource for Audio {
                     samples.extend_from_slice(&scratch);
                 }
                 Err(SymphoniaError::DecodeError(_) | SymphoniaError::IoError(_)) => continue,
-                Err(e) => return Err(Error::FailedToDecodeAudio(e.to_string())),
+                Err(e) => return Err(AudioError::FailedToDecodeAudio(e.to_string()).into()),
             }
         }
 
-        let (sample_rate, channels) = spec.ok_or(Error::NoAudioDecoded)?;
+        let (sample_rate, channels) = spec.ok_or(AudioError::NoAudioDecoded)?;
 
         Ok(Audio::new(samples, sample_rate, channels))
     }

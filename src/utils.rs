@@ -28,7 +28,7 @@ where
 {
     #[cfg(target_arch = "wasm32")]
     {
-        Err(crate::error::Error::NotWASMCompatabile)
+        Err(crate::error::CoreError::NotWASMCompatabile.into())
     }
 
     #[cfg(not(target_arch = "wasm32"))]

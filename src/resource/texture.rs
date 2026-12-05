@@ -1,6 +1,6 @@
 use crate::{
     Vector2,
-    error::Error,
+    error::{CoreError, Error},
     resource::{Resource, color::Color},
 };
 use png::{ColorType, Decoder, DecodingError, Transformations};
@@ -46,7 +46,7 @@ pub struct Texture {
 impl Resource for Texture {
     fn load(data: &[u8]) -> Result<Self, Error> {
         if data.len() < 8 {
-            return Err(Error::InvalidDataSize);
+            return Err(CoreError::InvalidDataSize.into());
         }
 
         if data.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -54,20 +54,20 @@ impl Resource for Texture {
             decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
 
             let mut reader = decoder.read_info().map_err(|e| match e {
-                DecodingError::IoError(e) => Error::IoError(e.kind()),
-                _ => Error::InvalidPNG,
+                DecodingError::IoError(e) => Error::Io(e.kind()),
+                _ => CoreError::InvalidPNG.into(),
             })?;
 
-            let mut buf = vec![
+            let mut buf: Vec<u8> = vec![
                 0;
                 reader
                     .output_buffer_size()
-                    .ok_or(Error::CannotGetDimensions)?
+                    .ok_or(Error::Core(CoreError::CannotGetDimensions))?
             ];
 
             let info = reader.next_frame(&mut buf).map_err(|e| match e {
-                DecodingError::IoError(e) => Error::IoError(e.kind()),
-                _ => Error::InvalidPNG,
+                DecodingError::IoError(e) => Error::Io(e.kind()),
+                _ => CoreError::InvalidPNG.into(),
             })?;
 
             let width = info.width;
@@ -120,7 +120,7 @@ impl Resource for Texture {
                     out
                 }
 
-                ColorType::Indexed => return Err(Error::FailedToExpand),
+                ColorType::Indexed => return Err(CoreError::FailedToExpand.into()),
             };
 
             Ok(Self {
@@ -138,14 +138,14 @@ impl Resource for Texture {
             let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
             let pixels = decoder.decode().map_err(|e| match e {
                 DecodeErrors::IoErrors(e) => match e {
-                    ZByteIoError::Generic(_) => Error::IoError(ErrorKind::Other),
-                    ZByteIoError::NotEnoughBuffer(_, _) => Error::IoError(ErrorKind::FileTooLarge),
-                    ZByteIoError::NotEnoughBytes(_, _) => Error::IoError(ErrorKind::InvalidData),
-                    ZByteIoError::SeekError(_) => Error::IoError(ErrorKind::NotSeekable),
-                    ZByteIoError::SeekErrorOwned(_) => Error::IoError(ErrorKind::NotSeekable),
-                    ZByteIoError::TryFromIntError(_) => Error::IoError(ErrorKind::Other),
+                    ZByteIoError::Generic(_) => Error::Io(ErrorKind::Other),
+                    ZByteIoError::NotEnoughBuffer(_, _) => Error::Io(ErrorKind::FileTooLarge),
+                    ZByteIoError::NotEnoughBytes(_, _) => Error::Io(ErrorKind::InvalidData),
+                    ZByteIoError::SeekError(_) => Error::Io(ErrorKind::NotSeekable),
+                    ZByteIoError::SeekErrorOwned(_) => Error::Io(ErrorKind::NotSeekable),
+                    ZByteIoError::TryFromIntError(_) => Error::Io(ErrorKind::Other),
                 },
-                _ => Error::InvalidJPEG,
+                _ => CoreError::InvalidJPEG.into(),
             })?;
             let (width, height) = decoder.dimensions().unwrap();
 
@@ -160,7 +160,7 @@ impl Resource for Texture {
                 invert: false,
             })
         } else {
-            Err(Error::UnsupportedFileFormat)
+            Err(CoreError::UnsupportedFileFormat.into())
         }
     }
 
@@ -297,6 +297,9 @@ mod tests {
             0x38, 0x58,
         ];
         let webp = Texture::load(&webp_chunk);
-        assert_eq!(webp.err().unwrap(), Error::UnsupportedFileFormat);
+        assert_eq!(
+            webp.err().unwrap(),
+            Error::Core(CoreError::UnsupportedFileFormat)
+        );
     }
 }

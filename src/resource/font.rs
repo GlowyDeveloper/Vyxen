@@ -9,7 +9,10 @@ use std::{
 };
 use zeno::{Command, Mask, PathBuilder, Transform};
 
-use crate::{error::Error, resource::Resource};
+use crate::{
+    error::{CoreError, Error},
+    resource::Resource,
+};
 
 /// A font resource loaded from a TTF file.
 ///
@@ -42,7 +45,7 @@ impl Font {
         const CHARSET_START: u32 = 0x20;
         const CHARSET_END: u32 = 0x7E;
 
-        let font = FontRef::new(&self.data).map_err(|_| Error::FontRefCreation)?;
+        let font = FontRef::new(&self.data).map_err(|_| CoreError::FontRefCreation)?;
         let charmap = font.charmap();
         let outlines = font.outline_glyphs();
         let px = Size::new(size);

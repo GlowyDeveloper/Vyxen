@@ -13,7 +13,11 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
-use crate::{Audio, error::Error, node::Component};
+use crate::{
+    Audio,
+    error::{AudioError, Error},
+    node::Component,
+};
 
 static NEXT_BUS_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -36,10 +40,10 @@ impl AudioEngine {
     }
 
     /// Continues all sounds
-    pub fn resume(&self) -> Result<(), Error> {
+    pub fn resume(&self) -> Result<(), AudioError> {
         if let Some(s) = &self.stream {
             s.play()
-                .map_err(|e| Error::FailedToOpenAudioDevice(e.to_string()))?;
+                .map_err(|e| AudioError::FailedToOpenAudioDevice(e.to_string()))?;
         }
         Ok(())
     }
@@ -259,21 +263,24 @@ impl SoundHandle {
     }
 }
 
-fn find_device(name: Option<&str>) -> Result<Device, Error> {
+fn find_device(name: Option<&str>) -> Result<Device, AudioError> {
     let host = cpal::default_host();
     match name {
         None => host
             .default_output_device()
-            .ok_or_else(|| Error::FailedToOpenAudioDevice("no default output device".into())),
+            .ok_or_else(|| AudioError::FailedToOpenAudioDevice("no default output device".into())),
         Some(n) => host
             .output_devices()
-            .map_err(|e| Error::FailedToOpenAudioDevice(e.to_string()))?
+            .map_err(|e| AudioError::FailedToOpenAudioDevice(e.to_string()))?
             .find(|d| d.description().is_ok_and(|d| d.name() == n))
-            .ok_or_else(|| Error::FailedToOpenAudioDevice(format!("device not found: {n}"))),
+            .ok_or_else(|| AudioError::FailedToOpenAudioDevice(format!("device not found: {n}"))),
     }
 }
 
-fn start_stream(name: Option<&str>, mixer: Arc<Mutex<Mixer>>) -> Result<(Stream, String), Error> {
+fn start_stream(
+    name: Option<&str>,
+    mixer: Arc<Mutex<Mixer>>,
+) -> Result<(Stream, String), AudioError> {
     let device = find_device(name)?;
     let device_name = device
         .description()
@@ -282,7 +289,7 @@ fn start_stream(name: Option<&str>, mixer: Arc<Mutex<Mixer>>) -> Result<(Stream,
 
     let supported = device
         .default_output_config()
-        .map_err(|e| Error::FailedToOpenAudioDevice(e.to_string()))?;
+        .map_err(|e| AudioError::FailedToOpenAudioDevice(e.to_string()))?;
     let format = supported.sample_format();
     let config: StreamConfig = supported.into();
 
@@ -291,14 +298,14 @@ fn start_stream(name: Option<&str>, mixer: Arc<Mutex<Mixer>>) -> Result<(Stream,
         SampleFormat::I16 => build_stream::<i16>(&device, config, mixer),
         SampleFormat::U16 => build_stream::<u16>(&device, config, mixer),
         SampleFormat::I32 => build_stream::<i32>(&device, config, mixer),
-        other => Err(Error::FailedToOpenAudioDevice(format!(
+        other => Err(AudioError::FailedToOpenAudioDevice(format!(
             "unsupported sample format: {other:?}"
         ))),
     }?;
 
     stream
         .play()
-        .map_err(|e| Error::FailedToOpenAudioDevice(e.to_string()))?;
+        .map_err(|e| AudioError::FailedToOpenAudioDevice(e.to_string()))?;
     Ok((stream, device_name))
 }
 
@@ -306,7 +313,7 @@ fn build_stream<T>(
     device: &Device,
     config: StreamConfig,
     mixer: Arc<Mutex<Mixer>>,
-) -> Result<Stream, Error>
+) -> Result<Stream, AudioError>
 where
     T: SizedSample + FromSample<f32>,
 {
@@ -327,7 +334,7 @@ where
             |e| log::error!("audio stream error: {e}"),
             None,
         )
-        .map_err(|e| Error::FailedToOpenAudioDevice(e.to_string()))
+        .map_err(|e| AudioError::FailedToOpenAudioDevice(e.to_string()))
 }
 
 /// Represents an audio source that can be played back through the audio engine.

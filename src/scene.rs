@@ -1,6 +1,6 @@
 use crate::{
     AABB, Collider, Context, Node, Vector2,
-    error::Error,
+    error::CoreError,
     physics2d::{Collision, ContactPoints, Manifold},
 };
 use std::collections::HashMap;
@@ -209,7 +209,7 @@ impl Scene {
     /// Removes the node from the scene with all of its children
     ///
     /// Wrapper for `remove_node_by_id()`.
-    pub fn remove_node(&mut self, node: &Node) -> Result<(), Error> {
+    pub fn remove_node(&mut self, node: &Node) -> Result<(), CoreError> {
         self.remove_node_by_id(node.get_id())
     }
 
@@ -246,9 +246,9 @@ impl Scene {
     /// # Errors
     ///
     /// Errors if you attempt to remove the root node (0).
-    pub fn remove_node_by_id(&mut self, id: u64) -> Result<(), Error> {
+    pub fn remove_node_by_id(&mut self, id: u64) -> Result<(), CoreError> {
         if id == 0 {
-            return Err(Error::RootNodeRemoval);
+            return Err(CoreError::RootNodeRemoval);
         }
 
         if let Some(node) = self.nodes.remove(&id) {

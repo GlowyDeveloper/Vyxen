@@ -1,7 +1,7 @@
 use crate::{
     Audio, AudioEngine, AudioHandle, AudioSource, Camera, FrameCap, Scene, SoundHandle, Vector2,
     WindowConfig,
-    error::Error,
+    error::{CoreError, Error},
     inputs::{Inputs, KeyCode, KeyState, MouseInput, TouchPhase},
     renderer::state::State,
     video_engine::VideoEngine,
@@ -357,19 +357,19 @@ impl Game {
     ///     println!("callback"); // Called every frame
     /// });
     /// ```
-    pub fn run<F>(mut self, callback: F) -> Result<(), Error>
+    pub fn run<F>(mut self, callback: F) -> Result<(), CoreError>
     where
         F: FnMut(&mut Game, &Context, Event, f32) + 'static,
     {
         #[cfg(target_arch = "wasm32")]
         let event_loop: EventLoop<GameEvent> = EventLoop::with_user_event()
             .build()
-            .map_err(|_| Error::EventLoopRecreation)?;
+            .map_err(|_| CoreError::EventLoopRecreation)?;
 
         #[cfg(not(target_arch = "wasm32"))]
         let event_loop: EventLoop<State> = EventLoop::with_user_event()
             .build()
-            .map_err(|_| Error::EventLoopRecreation)?;
+            .map_err(|_| CoreError::EventLoopRecreation)?;
 
         #[cfg(target_arch = "wasm32")]
         {
@@ -383,7 +383,7 @@ impl Game {
         {
             event_loop
                 .run_app(&mut self)
-                .map_err(|_| Error::EventLoopExecution)?;
+                .map_err(|_| CoreError::EventLoopExecution)?;
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -408,16 +408,16 @@ impl Game {
     /// game.run_without_callback();
     /// ```
     #[allow(unused_mut)]
-    pub fn run_without_callback(mut self) -> Result<(), Error> {
+    pub fn run_without_callback(mut self) -> Result<(), CoreError> {
         #[cfg(target_arch = "wasm32")]
         let event_loop: EventLoop<GameEvent> = EventLoop::with_user_event()
             .build()
-            .map_err(|_| Error::EventLoopRecreation)?;
+            .map_err(|_| CoreError::EventLoopRecreation)?;
 
         #[cfg(not(target_arch = "wasm32"))]
         let event_loop: EventLoop<State> = EventLoop::with_user_event()
             .build()
-            .map_err(|_| Error::EventLoopRecreation)?;
+            .map_err(|_| CoreError::EventLoopRecreation)?;
 
         #[cfg(target_arch = "wasm32")]
         {
@@ -429,7 +429,7 @@ impl Game {
         {
             event_loop
                 .run_app(&mut self)
-                .map_err(|_| Error::EventLoopExecution)?;
+                .map_err(|_| CoreError::EventLoopExecution)?;
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -719,7 +719,7 @@ impl ApplicationHandler<GameEvent> for Game {
                     }
                 }
                 Err(e) => {
-                    if proxy.send_event(GameEvent::Error(e)).is_err() {
+                    if proxy.send_event(GameEvent::Error(e.into())).is_err() {
                         log::error!("Failed to send error event");
                     }
                 }
@@ -847,7 +847,7 @@ impl ApplicationHandler<GameEvent> for Game {
                         Ok(_) => {}
                         Err(e) => {
                             if let Some(mut err) = self.on_error.take() {
-                                err(self, e);
+                                err(self, e.into());
                                 self.on_error = Some(err);
                             } else {
                                 log::error!("{}", e);
@@ -935,7 +935,7 @@ impl ApplicationHandler<State> for Game {
             Ok(state) => state,
             Err(e) => {
                 if let Some(mut err) = self.on_error.take() {
-                    err(self, e);
+                    err(self, e.into());
                     self.on_error = Some(err);
                 } else {
                     log::error!("{}", e);
@@ -1042,7 +1042,7 @@ impl ApplicationHandler<State> for Game {
                         Ok(_) => {}
                         Err(e) => {
                             if let Some(mut err) = self.on_error.take() {
-                                err(self, e);
+                                err(self, e.into());
                                 self.on_error = Some(err);
                             } else {
                                 log::error!("{}", e);
