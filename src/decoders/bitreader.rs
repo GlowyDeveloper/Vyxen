@@ -18,7 +18,7 @@ impl<'a> BitReader<'a> {
     }
 
     #[inline]
-    fn refill(&mut self) {
+    pub fn refill(&mut self) {
         if let Some(chunk) = self.data.get(self.pos..self.pos + 8) {
             let word = u64::from_be_bytes(chunk.try_into().unwrap());
             self.bit_buf |= word >> self.bit_count;
@@ -34,6 +34,26 @@ impl<'a> BitReader<'a> {
                 self.bit_count += 8;
             }
         }
+    }
+
+    #[inline]
+    pub fn peek_bits(&mut self, count: u8) -> u64 {
+        debug_assert!(count <= 56);
+        if count == 0 {
+            return 0;
+        }
+        let count = count as u32;
+        if self.bit_count < count {
+            self.refill();
+        }
+        self.bit_buf >> (64 - count)
+    }
+
+    #[inline]
+    pub fn consume_bits(&mut self, count: u8) {
+        let count = (count as u32).min(self.bit_count).min(63);
+        self.bit_buf <<= count;
+        self.bit_count -= count;
     }
 
     #[inline]
@@ -120,5 +140,14 @@ impl<'a> BitReader<'a> {
         self.data = &self.data[bytes_consumed..];
         self.pos -= bytes_consumed;
         result
+    }
+
+    pub fn skip_bits(&mut self, mut count: usize) -> Result<(), AudioError> {
+        while count > 0 {
+            let step = count.min(56) as u8;
+            self.read_bits(step)?;
+            count -= step as usize;
+        }
+        Ok(())
     }
 }

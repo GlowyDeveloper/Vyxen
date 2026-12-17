@@ -3,8 +3,12 @@ use crate::error::AudioError;
 
 pub mod bitreader;
 pub mod crc;
-pub mod flac;
+pub mod huffman;
 pub mod markers;
+pub mod mp3_consts;
+
+pub mod flac;
+pub mod mp3;
 pub mod wav;
 
 #[derive(Debug)]
@@ -18,6 +22,7 @@ pub struct AudioRes {
 pub enum AudioFormats {
     Wav,
     Flac,
+    Mp3,
     Unsupported,
 }
 
@@ -26,6 +31,14 @@ pub fn get_audio_format(data: &[u8]) -> AudioFormats {
         AudioFormats::Wav
     } else if data.starts_with(FLAC_HEADER) {
         AudioFormats::Flac
+    } else if data.starts_with(MP3_HEADER_1_CRC)
+        || data.starts_with(MP3_HEADER_1_NOCRC)
+        || data.starts_with(MP3_HEADER_2_CRC)
+        || data.starts_with(MP3_HEADER_2_NOCRC)
+        || data.starts_with(MP3_HEADER_2_5_CRC)
+        || data.starts_with(MP3_HEADER_2_5_NOCRC)
+    {
+        AudioFormats::Mp3
     } else {
         AudioFormats::Unsupported
     }

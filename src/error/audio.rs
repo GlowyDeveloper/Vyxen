@@ -80,6 +80,18 @@ pub enum AudioError {
     InvalidLinearPredictionOrder(u8),
     #[error("Coded Residual is invalid: {0}")]
     InvalidCodedResidual(String),
+
+    #[error("Layer 0 is not allowed")]
+    InvalidLayer,
+    #[error("Emphasis 2 is not allowed/reserved")]
+    InvalidEmphasis,
+    #[error("Version 1 (0b01, not MPEG-1) is reserved")]
+    InvalidVersion,
+
+    #[error("Failed to decode huffman table")]
+    HuffmanDecodeError,
+    #[error("Huffman data is invalid: {0}")]
+    InvalidHuffmanTable(String),
 }
 
 impl ErrorTrait for AudioError {

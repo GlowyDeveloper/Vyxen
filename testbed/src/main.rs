@@ -125,7 +125,7 @@ fn main() {
     let video10 = load_data::<Video>(include_bytes!("video.mp4")).unwrap();
     video10.play();
     video10.set_audio_bus(Arc::new(AudioBus::new()));
-    video10.set_looping(true);
+    //video10.set_looping(true);
 
     let mut ui10 = UiElement::with_video(video10);
     ui10.set_shape(Box::new(100.0, 100.0));
@@ -201,11 +201,11 @@ fn main() {
         }
 
         if game.is_just_pressed(KeyCode::KeyO) {
-            game.play_sound(&load_data(include_bytes!("sound.flac")).unwrap());
+            game.play_sound(&load_data(include_bytes!("sound.mp3")).unwrap());
         }
 
         if game.is_just_pressed(KeyCode::KeyU) {
-            game.play_sound_with(&load_data(include_bytes!("sound.flac")).unwrap(), 1.0, true);
+            game.play_sound_with(&load_data(include_bytes!("sound.mp3")).unwrap(), 1.0, true);
         }
 
         if game.is_just_pressed(KeyCode::KeyZ) {
