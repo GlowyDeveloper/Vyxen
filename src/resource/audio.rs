@@ -9,15 +9,7 @@ use crate::{
 };
 use std::{
     any::Any,
-    io::Cursor,
     sync::{Arc, Mutex},
-};
-use symphonia::core::{
-    codecs::audio::AudioDecoderOptions,
-    errors::Error as SymphoniaError,
-    formats::{FormatOptions, TrackType, probe::Hint},
-    io::MediaSourceStream,
-    meta::MetadataOptions,
 };
 
 /// Represents an audio resource.
@@ -71,81 +63,14 @@ impl Resource for Audio {
     }
 
     fn load(data: &[u8]) -> Result<Self, Error> {
-        match get_audio_format(data) {
-            AudioFormats::Wav => {
-                let result = decode_wav(data)?;
-                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
-            }
-            AudioFormats::Flac => {
-                let result = decode_flac(data)?;
-                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
-            }
-            AudioFormats::Mp3 => {
-                let result = decode_mp3(data)?;
-                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
-            }
-            AudioFormats::Ogg => {
-                let result = decode_ogg(data)?;
-                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
-            }
-            _ => {}
-        }
-
-        let mss = MediaSourceStream::new(Box::new(Cursor::new(data)), Default::default());
-
-        let mut format = symphonia::default::get_probe()
-            .probe(
-                &Hint::new(),
-                mss,
-                FormatOptions::default(),
-                MetadataOptions::default(),
-            )
-            .map_err(|e| AudioError::FailedAudioProbe(e.to_string()))?;
-
-        let track = format
-            .default_track(TrackType::Audio)
-            .ok_or(AudioError::NoAudioTrack)?;
-        let track_id = track.id;
-
-        let params = track
-            .codec_params
-            .as_ref()
-            .and_then(|p| p.audio())
-            .ok_or(AudioError::NoAudioCodec)?;
-
-        let mut decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(params, &AudioDecoderOptions::default())
-            .map_err(|e| AudioError::FailedToCreateAudioDecoder(e.to_string()))?;
-
-        let mut samples: Vec<f32> = Vec::new();
-        let mut scratch: Vec<f32> = Vec::new();
-        let mut spec: Option<(u32, u16)> = None;
-
-        while let Some(packet) = format
-            .next_packet()
-            .map_err(|e| AudioError::FailedAudioProbe(e.to_string()))?
-        {
-            if packet.track_id != track_id {
-                continue;
-            }
-
-            match decoder.decode(&packet) {
-                Ok(buf) => {
-                    let s = buf.spec();
-                    spec.get_or_insert((s.rate(), s.channels().count() as u16));
-
-                    scratch.resize(buf.samples_interleaved(), 0.0);
-                    buf.copy_to_slice_interleaved(&mut scratch);
-                    samples.extend_from_slice(&scratch);
-                }
-                Err(SymphoniaError::DecodeError(_) | SymphoniaError::IoError(_)) => continue,
-                Err(e) => return Err(AudioError::FailedToDecodeAudio(e.to_string()).into()),
-            }
-        }
-
-        let (sample_rate, channels) = spec.ok_or(AudioError::NoAudioDecoded)?;
-
-        Ok(Audio::new(samples, sample_rate, channels))
+        let result = match get_audio_format(data) {
+            AudioFormats::Wav => decode_wav(data)?,
+            AudioFormats::Flac => decode_flac(data)?,
+            AudioFormats::Mp3 => decode_mp3(data)?,
+            AudioFormats::Ogg => decode_ogg(data)?,
+            _ => return Err(AudioError::NoAudioCodec.into()),
+        };
+        Ok(Audio::new(result.data, result.sample_rate, result.channels))
     }
 }
 

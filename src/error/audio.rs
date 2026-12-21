@@ -3,29 +3,10 @@ use crate::error::{Error, ErrorCategory, ErrorTrait};
 /// An error type for exclusively audio.
 #[derive(Debug, PartialEq, PartialOrd, Clone, thiserror::Error)]
 pub enum AudioError {
-    #[error("No audio track found")]
-    NoAudioTrack,
     #[error("No audio codec found")]
     NoAudioCodec,
-    #[error("No audio decoded")]
-    NoAudioDecoded,
-    #[error("Failed audio probe: {0}")]
-    FailedAudioProbe(String),
-    #[error("Failed to create audio decoder: {0}")]
-    FailedToCreateAudioDecoder(String),
-    #[error("Failed to decode audio: {0}")]
-    FailedToDecodeAudio(String),
     #[error("Failed to open audio device: {0}")]
     FailedToOpenAudioDevice(String),
-
-    #[error("Cannot find audio format")]
-    CantFindAudioFormat,
-    #[error("Cannot find audio channel count")]
-    CantGetChannel,
-    #[error("Cannot find audio sample rate")]
-    CantGetSampleRate,
-    #[error("Cannot find audio bits per sample")]
-    CantGetBitsPerSample,
 
     #[error("Missing required WAV chunk: \"{0}\"")]
     MissingChunk(&'static str),

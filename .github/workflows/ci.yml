@@ -337,45 +337,26 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: pwsh
         run: |
-          choco install gstreamer --version=1.26.9 -y --no-progress
-          choco install gstreamer-devel --version=1.26.9 -y --no-progress
-
-          $roots = @(
-            "C:\gstreamer",
-            "C:\Program Files\gstreamer",
-            "C:\Program Files (x86)\gstreamer",
-            "C:\Program Files\GStreamer",
-            "C:\Program Files (x86)\GStreamer"
-          )
-
-          $pc = $null
-          foreach ($root in $roots) {
-            if (Test-Path $root) {
-              $found = Get-ChildItem -Path $root -Filter 'glib-2.0.pc' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-              if ($found) {
-                $pc = $found
-                break
-              }
-            }
+          $ver = $env:GST_VERSION
+          $baseUrl = "https://freedesktop.org"
+          $runtimeMsi = "$env:TEMP\gstreamer-1.0-msvc-x86_64-$ver.msi"
+          $develMsi = "$env:TEMP\gstreamer-1.0-devel-msvc-x86_64-$ver.msi"
+  
+          Invoke-WebRequest -Uri "$baseUrl/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $runtimeMsi
+          Invoke-WebRequest -Uri "$baseUrl/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $develMsi
+  
+          Start-Process msiexec.exe -ArgumentList "/i `"$runtimeMsi`" /qn /norestart" -Wait -NoNewWindow
+          Start-Process msiexec.exe -ArgumentList "/i `"$develMsi`" /qn /norestart" -Wait -NoNewWindow
+  
+          $gst = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
+          if (-not (Test-Path "$gst\lib\pkgconfig\glib-2.0.pc")) {
+            $gst = "C:\gstreamer\1.0\msvc_x86_64"
           }
-
-          if (-not $pc) {
-            Write-Host "glib-2.0.pc not found. Searched: $($roots -join ', ')"
-            foreach ($root in $roots) {
-              if (Test-Path $root) {
-                Write-Host "---- $root ----"
-                Get-ChildItem -Recurse $root -ErrorAction SilentlyContinue | Select-Object -First 50 | Format-Table FullName
-              }
-            }
-            throw "glib-2.0.pc not found under any expected GStreamer install root"
+          if (-not (Test-Path "$gst\lib\pkgconfig\glib-2.0.pc")) {
+            throw "glib-2.0.pc not found after MSI installation"
           }
-
-          $pkgconfigDir = $pc.DirectoryName
-          $gst = Split-Path (Split-Path $pkgconfigDir -Parent) -Parent
-
-          Write-Host "Found GStreamer install at: $gst"
-
-          "PKG_CONFIG_PATH=$pkgconfigDir" >> $env:GITHUB_ENV
+  
+          "PKG_CONFIG_PATH=$gst\lib\pkgconfig" >> $env:GITHUB_ENV
           "GSTREAMER_1_0_ROOT_MSVC_X86_64=$gst\" >> $env:GITHUB_ENV
           "$gst\bin" >> $env:GITHUB_PATH
 

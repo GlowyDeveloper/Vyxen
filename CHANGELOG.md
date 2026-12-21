@@ -13,7 +13,7 @@
   - WAV
   - FLAC
   - MP3
-  - OGG (Vorbis and FLAC)
+  - Vorbis
 - More error types
 
 ### Fixes

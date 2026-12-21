@@ -1,11 +1,9 @@
 use crate::{
-    decoders::{AudioRes, flac::decode_flac},
+    decoders::{AudioRes, flac::decode_flac, vorbis::decode_vorbis_ogg},
     error::AudioError,
 };
 use std::borrow::Cow;
 use std::collections::HashMap;
-
-pub mod vorbis;
 
 pub struct OggPage<'a> {
     pub granule_pos: u64,
@@ -119,9 +117,7 @@ pub fn decode_ogg(bytes: &[u8]) -> Result<AudioRes, AudioError> {
 
         decode_flac(&native_flac)
     } else if first_pkt.starts_with(b"\x01vorbis") {
-        vorbis::decode_vorbis_ogg(stream_packets)
-    } else if first_pkt.starts_with(b"OpusHead") {
-        todo!("opus");
+        decode_vorbis_ogg(stream_packets)
     } else {
         Err(AudioError::NoAudioCodec)
     }

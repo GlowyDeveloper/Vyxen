@@ -10,6 +10,7 @@ pub mod mp3_consts;
 pub mod flac;
 pub mod mp3;
 pub mod ogg;
+pub mod vorbis;
 pub mod wav;
 
 #[derive(Debug)]
