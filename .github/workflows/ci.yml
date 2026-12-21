@@ -328,49 +328,61 @@ jobs:
           brew install gstreamer pkgconf
           echo "PKG_CONFIG_PATH=$(brew --prefix gstreamer)/lib/pkgconfig" >> "$GITHUB_ENV"
 
+      - name: Cache GStreamer Windows SDK
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        id: cache-gst-windows
+        uses: actions/cache@v4
+        with:
+          path: C:\gstreamer\1.0\msvc_x86_64
+          key: gstreamer-windows-msvc-x86_64-${{ env.GST_VERSION }}
+
       - name: Install pkg-config (Windows)
         if: matrix.target == 'x86_64-pc-windows-msvc'
         run: choco install pkgconfiglite -y --no-progress
         shell: pwsh
 
       - name: Install GStreamer (Windows, via Chocolatey)
-        if: matrix.target == 'x86_64-pc-windows-msvc'
+        if: matrix.target == 'x86_64-pc-windows-msvc' && steps.cache-gst-windows.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $ver = $env:GST_VERSION
-          $baseUrl = "https://freedesktop.org"
+          $baseUrl = "https://gstreamer.freedesktop.org"
+
           $runtimeMsi = "$env:TEMP\gstreamer-1.0-msvc-x86_64-$ver.msi"
           $develMsi = "$env:TEMP\gstreamer-1.0-devel-msvc-x86_64-$ver.msi"
-  
+
           Invoke-WebRequest -Uri "$baseUrl/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $runtimeMsi
           Invoke-WebRequest -Uri "$baseUrl/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $develMsi
-  
-          Start-Process msiexec.exe -ArgumentList "/i `"$runtimeMsi`" /qn /norestart" -Wait -NoNewWindow
-          Start-Process msiexec.exe -ArgumentList "/i `"$develMsi`" /qn /norestart" -Wait -NoNewWindow
-  
-          $gst = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
+
+          Start-Process msiexec.exe -ArgumentList "/i `"$runtimeMsi`" /qn /norestart INSTALLDIR=C:\gstreamer\1.0\msvc_x86_64" -Wait
+          Start-Process msiexec.exe -ArgumentList "/i `"$develMsi`" /qn /norestart INSTALLDIR=C:\gstreamer\1.0\msvc_x86_64" -Wait
+
+      - name: Configure GStreamer (Windows)
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $gst = "C:\gstreamer\1.0\msvc_x86_64"
+
           if (-not (Test-Path "$gst\lib\pkgconfig\glib-2.0.pc")) {
-            $gst = "C:\gstreamer\1.0\msvc_x86_64"
+            throw "glib-2.0.pc not found at $gst"
           }
-          if (-not (Test-Path "$gst\lib\pkgconfig\glib-2.0.pc")) {
-            throw "glib-2.0.pc not found after MSI installation"
-          }
-  
+
           "PKG_CONFIG_PATH=$gst\lib\pkgconfig" >> $env:GITHUB_ENV
-          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$gst\" >> $env:GITHUB_ENV
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$gst" >> $env:GITHUB_ENV
           "$gst\bin" >> $env:GITHUB_PATH
 
-      - name: Verify pkg-config can see GStreamer (Windows)
+      - name: Verify GStreamer installation (Windows)
         if: matrix.target == 'x86_64-pc-windows-msvc'
         shell: pwsh
         run: |
           pkg-config --modversion glib-2.0
           if ($LASTEXITCODE -ne 0) {
-            throw "pkg-config cannot locate GLib"
+            throw "GLib not found"
           }
+
           pkg-config --modversion gstreamer-1.0
           if ($LASTEXITCODE -ne 0) {
-            throw "pkg-config cannot locate GStreamer"
+            throw "GStreamer not found"
           }
 
       - uses: dtolnay/rust-toolchain@stable
