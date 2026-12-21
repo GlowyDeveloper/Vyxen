@@ -1,3 +1,4 @@
+use crate::decoders::bitreader::LSBBitReader;
 use crate::decoders::mp3_consts::*;
 use crate::error::AudioError;
 use std::collections::BTreeMap;
@@ -159,6 +160,21 @@ impl<T: Copy> FastTable<T> {
             }
         }
     }
+
+    #[inline(always)]
+    pub fn lookup_lsb_first(&self, peeked: u64, len: u8) -> Option<(T, u8)> {
+        let msb_aligned = reverse_bits(peeked as u32, len) as u64;
+        self.lookup(msb_aligned)
+    }
+}
+
+#[inline(always)]
+fn reverse_bits(x: u32, bits: u8) -> u32 {
+    if bits == 0 {
+        0
+    } else {
+        x.reverse_bits() >> (32 - bits as u32)
+    }
 }
 
 impl<T: Copy> HuffmanTable<T> {
@@ -249,6 +265,20 @@ fn walk<T: Copy>(
         let child1 = point + (-val) as usize + 1;
         walk(table, child1, (code << 1) | 1, len + 1, decode_leaf, out);
     }
+}
+
+pub fn decode_huffman_scalar<T: Copy>(
+    reader: &mut LSBBitReader,
+    table: &HuffmanTable<T>,
+) -> Result<T, AudioError> {
+    let fast = table.fast();
+    let max_len = fast.max_len();
+    let peeked = reader.peek_bits(max_len);
+    let (value, len) = fast
+        .lookup_lsb_first(peeked, max_len)
+        .ok_or_else(|| AudioError::InvalidHuffmanTable("bad huffman code".into()))?;
+    reader.consume_bits(len);
+    Ok(value)
 }
 
 #[derive(Clone, Copy, Debug, Default)]

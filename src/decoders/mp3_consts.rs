@@ -1,5 +1,5 @@
 //! Huffman tables transcribed from mpg123:
-//! https://github.com/madebr/mpg123/blob/master-with-github-ci/src/libmpg123/huffman.h
+//! <https://github.com/madebr/mpg123/blob/master-with-github-ci/src/libmpg123/huffman.h>
 
 #[rustfmt::skip]
 pub const D_WINDOW: [f32; 512] = [

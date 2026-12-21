@@ -1,7 +1,8 @@
 use crate::{
     AudioBus,
     decoders::{
-        AudioFormats, flac::decode_flac, get_audio_format, mp3::decode_mp3, wav::decode_wav,
+        AudioFormats, flac::decode_flac, get_audio_format, mp3::decode_mp3, ogg::decode_ogg,
+        wav::decode_wav,
     },
     error::{AudioError, Error},
     resource::Resource,
@@ -81,6 +82,10 @@ impl Resource for Audio {
             }
             AudioFormats::Mp3 => {
                 let result = decode_mp3(data)?;
+                return Ok(Audio::new(result.data, result.sample_rate, result.channels));
+            }
+            AudioFormats::Ogg => {
+                let result = decode_ogg(data)?;
                 return Ok(Audio::new(result.data, result.sample_rate, result.channels));
             }
             _ => {}

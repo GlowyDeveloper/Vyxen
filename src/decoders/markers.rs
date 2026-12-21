@@ -7,3 +7,4 @@ pub const MP3_HEADER_2_CRC: &[u8; 2] = b"\xFF\xF2";
 pub const MP3_HEADER_2_NOCRC: &[u8; 2] = b"\xFF\xF3";
 pub const MP3_HEADER_2_5_CRC: &[u8; 2] = b"\xFF\xE2";
 pub const MP3_HEADER_2_5_NOCRC: &[u8; 2] = b"\xFF\xE3";
+pub const OGG_HEADER: &[u8; 4] = b"OggS";

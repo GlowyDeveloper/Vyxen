@@ -201,11 +201,11 @@ fn main() {
         }
 
         if game.is_just_pressed(KeyCode::KeyO) {
-            game.play_sound(&load_data(include_bytes!("sound.mp3")).unwrap());
+            game.play_sound(&load_data(include_bytes!("sound.ogg")).unwrap());
         }
 
         if game.is_just_pressed(KeyCode::KeyU) {
-            game.play_sound_with(&load_data(include_bytes!("sound.mp3")).unwrap(), 1.0, true);
+            game.play_sound_with(&load_data(include_bytes!("sound.ogg")).unwrap(), 1.0, true);
         }
 
         if game.is_just_pressed(KeyCode::KeyZ) {

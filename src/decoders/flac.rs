@@ -1,7 +1,7 @@
 use crate::{
     decoders::{
         AudioRes,
-        bitreader::BitReader,
+        bitreader::MSBBitReader,
         crc::{crc8, crc16},
         read_u64_be, sample_divisor,
     },
@@ -43,7 +43,7 @@ pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamIn
     })
 }
 
-pub fn read_utf8_uint(reader: &mut BitReader) -> Result<u64, AudioError> {
+pub fn read_utf8_uint(reader: &mut MSBBitReader) -> Result<u64, AudioError> {
     let first = reader.read_bits(8)? as u8;
 
     if first & 0x80 == 0 {
@@ -108,7 +108,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
 
     let len = bytes[offset..].len();
 
-    let mut reader = BitReader::new(&bytes[offset..]);
+    let mut reader = MSBBitReader::new(&bytes[offset..]);
 
     let mut samples: Vec<f32> = Vec::with_capacity(
         stream_info.interchannel_samples as usize * stream_info.channels as usize,
@@ -327,12 +327,12 @@ pub fn sign_extend(raw: u32, bits: u32) -> i32 {
 }
 
 #[inline]
-pub fn read_signed(reader: &mut BitReader, bits: u32) -> Result<i32, AudioError> {
+pub fn read_signed(reader: &mut MSBBitReader, bits: u32) -> Result<i32, AudioError> {
     Ok(sign_extend(reader.read_bits(bits as u8)? as u32, bits))
 }
 
 pub fn decode_subframe(
-    reader: &mut BitReader,
+    reader: &mut MSBBitReader,
     buf: &mut [i32],
     bits: u8,
 ) -> Result<(), AudioError> {
@@ -419,7 +419,7 @@ pub fn decode_subframe(
 }
 
 pub fn decode_residuals(
-    reader: &mut BitReader,
+    reader: &mut MSBBitReader,
     buf: &mut [i32],
     order: usize,
 ) -> Result<(), AudioError> {

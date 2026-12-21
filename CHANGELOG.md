@@ -12,6 +12,8 @@
 - Custom decompressors
   - WAV
   - FLAC
+  - MP3
+  - OGG (Vorbis and FLAC)
 - More error types
 
 ### Fixes

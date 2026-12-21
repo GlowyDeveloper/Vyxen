@@ -92,6 +92,11 @@ pub enum AudioError {
     HuffmanDecodeError,
     #[error("Huffman data is invalid: {0}")]
     InvalidHuffmanTable(String),
+
+    #[error("Codebook is not starting where it should")]
+    InvalidCodebookSync,
+    #[error("Codebook contains an invalid lookup type")]
+    InvalidCodebookLookupType,
 }
 
 impl ErrorTrait for AudioError {

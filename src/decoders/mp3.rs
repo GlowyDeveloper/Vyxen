@@ -1,5 +1,5 @@
 use crate::{
-    decoders::{AudioRes, bitreader::BitReader, huffman::Mp3Tables, mp3_consts::*},
+    decoders::{AudioRes, bitreader::MSBBitReader, huffman::Mp3Tables, mp3_consts::*},
     error::AudioError,
 };
 use std::{f32, f64::consts::PI, sync::OnceLock};
@@ -46,7 +46,7 @@ pub struct GranuleInfo {
 
 #[inline(always)]
 pub fn read_side_info(
-    reader: &mut BitReader,
+    reader: &mut MSBBitReader,
     channels: usize,
     version: Version,
 ) -> Result<SideInfo, AudioError> {
@@ -318,7 +318,7 @@ pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     }
 
     while pos + 4 <= bytes.len() {
-        let mut reader = BitReader::new(&bytes[pos..]);
+        let mut reader = MSBBitReader::new(&bytes[pos..]);
         let sync = match reader.read_bits(11) {
             Ok(s) => s,
             Err(_) => break,
@@ -462,7 +462,7 @@ pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, AudioError> {
                         break;
                     }
 
-                    let mut res_reader = BitReader::new(&reservoir[byte_pos - reservoir_base..]);
+                    let mut res_reader = MSBBitReader::new(&reservoir[byte_pos - reservoir_base..]);
                     if bit_in_byte > 0 {
                         res_reader.skip_bits(bit_in_byte)?;
                     }
@@ -600,7 +600,7 @@ pub fn sfb_short_boundaries_for(sample_rate: u32) -> &'static [usize] {
 
 #[inline(always)]
 pub fn huffman_decode(
-    reader: &mut BitReader,
+    reader: &mut MSBBitReader,
     info: &GranuleInfo,
     tables: &Mp3Tables,
     sfb_boundaries: &[usize],
@@ -717,7 +717,7 @@ pub fn huffman_decode(
 }
 
 fn read_signed_value(
-    reader: &mut BitReader,
+    reader: &mut MSBBitReader,
     magnitude: i32,
     linbits: u8,
 ) -> Result<i32, AudioError> {
@@ -769,7 +769,7 @@ pub struct ScaleFactors {
 
 #[inline(always)]
 pub fn read_scale_factors(
-    reader: &mut BitReader,
+    reader: &mut MSBBitReader,
     info: &GranuleInfo,
     version: Version,
     gr: usize,

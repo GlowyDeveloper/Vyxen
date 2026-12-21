@@ -9,6 +9,7 @@ pub mod mp3_consts;
 
 pub mod flac;
 pub mod mp3;
+pub mod ogg;
 pub mod wav;
 
 #[derive(Debug)]
@@ -23,6 +24,7 @@ pub enum AudioFormats {
     Wav,
     Flac,
     Mp3,
+    Ogg,
     Unsupported,
 }
 
@@ -39,6 +41,8 @@ pub fn get_audio_format(data: &[u8]) -> AudioFormats {
         || data.starts_with(MP3_HEADER_2_5_NOCRC)
     {
         AudioFormats::Mp3
+    } else if data.starts_with(OGG_HEADER) {
+        AudioFormats::Ogg
     } else {
         AudioFormats::Unsupported
     }
@@ -102,4 +106,23 @@ pub fn sample_divisor(bits: u8) -> Result<f32, AudioError> {
     }
 
     Ok(2f32.powi((bits - 1) as i32))
+}
+
+fn ilog(x: u32) -> u32 {
+    32 - x.leading_zeros()
+}
+
+fn float32_unpack(x: u32) -> f32 {
+    let sign = if (x & 0x8000_0000) != 0 { -1.0 } else { 1.0 };
+    let exponent = ((x >> 21) & 0x3FF) as i32 - 788;
+    let mantissa = (x & 0x1F_FFFF) as f32;
+    sign * mantissa * 2f32.powi(exponent)
+}
+
+fn lookup1_values(entries: u32, dimensions: u16) -> u32 {
+    let mut v = 1u32;
+    while (v + 1).pow(dimensions as u32) <= entries {
+        v += 1;
+    }
+    v
 }

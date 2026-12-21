@@ -1,13 +1,13 @@
 use crate::error::AudioError;
 
-pub struct BitReader<'a> {
+pub struct MSBBitReader<'a> {
     data: &'a [u8],
     pos: usize,
     bit_buf: u64,
     bit_count: u32,
 }
 
-impl<'a> BitReader<'a> {
+impl<'a> MSBBitReader<'a> {
     pub fn new(data: &'a [u8]) -> Self {
         Self {
             data,
@@ -140,6 +140,110 @@ impl<'a> BitReader<'a> {
         self.data = &self.data[bytes_consumed..];
         self.pos -= bytes_consumed;
         result
+    }
+
+    pub fn skip_bits(&mut self, mut count: usize) -> Result<(), AudioError> {
+        while count > 0 {
+            let step = count.min(56) as u8;
+            self.read_bits(step)?;
+            count -= step as usize;
+        }
+        Ok(())
+    }
+}
+
+pub struct LSBBitReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+    bit_buf: u64,
+    bit_count: u32,
+}
+
+impl<'a> LSBBitReader<'a> {
+    pub fn new(data: &'a [u8]) -> Self {
+        Self {
+            data,
+            pos: 0,
+            bit_buf: 0,
+            bit_count: 0,
+        }
+    }
+
+    #[inline]
+    pub fn refill(&mut self) {
+        if let Some(chunk) = self.data.get(self.pos..self.pos + 8) {
+            let word = u64::from_le_bytes(chunk.try_into().unwrap());
+            self.bit_buf |= word << self.bit_count;
+            self.pos += ((63 - self.bit_count) >> 3) as usize;
+            self.bit_count |= 56;
+        } else {
+            while self.bit_count <= 55 {
+                let Some(&byte) = self.data.get(self.pos) else {
+                    break;
+                };
+                self.pos += 1;
+                self.bit_buf |= (byte as u64) << self.bit_count;
+                self.bit_count += 8;
+            }
+        }
+    }
+
+    #[inline]
+    pub fn peek_bits(&mut self, count: u8) -> u64 {
+        debug_assert!(count <= 56);
+        if count == 0 {
+            return 0;
+        }
+        let count = count as u32;
+        if self.bit_count < count {
+            self.refill();
+        }
+        self.bit_buf & ((1u64 << count) - 1)
+    }
+
+    #[inline(always)]
+    pub fn peek_bits_nonzero(&mut self, count: u8) -> u64 {
+        debug_assert!(count > 0 && count <= 56);
+        let count = count as u32;
+        if self.bit_count < count {
+            self.refill();
+        }
+        self.bit_buf & ((1u64 << count) - 1)
+    }
+
+    #[inline]
+    pub fn consume_bits(&mut self, count: u8) {
+        let count = (count as u32).min(self.bit_count).min(63);
+        self.bit_buf >>= count;
+        self.bit_count -= count;
+    }
+
+    #[inline(always)]
+    pub fn consume_bits_fast(&mut self, count: u8) {
+        debug_assert!((count as u32) <= self.bit_count && count < 64);
+        self.bit_buf >>= count;
+        self.bit_count -= count as u32;
+    }
+
+    #[inline]
+    pub fn read_bits(&mut self, count: u8) -> Result<u64, AudioError> {
+        debug_assert!(count <= 56);
+        if count == 0 {
+            return Ok(0);
+        }
+        let count = count as u32;
+
+        if self.bit_count < count {
+            self.refill();
+            if self.bit_count < count {
+                return Err(AudioError::UnexpectedEof(self.pos, self.data.len()));
+            }
+        }
+
+        let result = self.bit_buf & ((1u64 << count) - 1);
+        self.bit_buf >>= count;
+        self.bit_count -= count;
+        Ok(result)
     }
 
     pub fn skip_bits(&mut self, mut count: usize) -> Result<(), AudioError> {
