@@ -22,8 +22,8 @@ pub enum CoreError {
 
     #[error("Invalid data length, minimium length is 8 bytes")]
     InvalidDataSize,
-    #[error("Unsupported file format, only pngs and jpegs are supported")]
-    UnsupportedFileFormat,
+    #[error("Unsupported file format. Supported formats: {0:#?}")]
+    UnsupportedFileFormat(Vec<&'static str>),
     #[error("PNG failed to run EXPAND on file")]
     FailedToExpand,
     #[error("Failed to get dimensions of image")]
@@ -35,6 +35,22 @@ pub enum CoreError {
 
     #[error("This is not supported on WASM32")]
     NotWASMCompatabile,
+
+    #[error(
+        "Unexpected end of data: tried to read {0} byte(s), but only {1} byte(s) are available"
+    )]
+    UnexpectedEof(usize, usize),
+    #[error(
+        "The byte alignment has drifted. This either means there's an issue in the file or the backend"
+    )]
+    AlignmentDrifted,
+    #[error("Chunk is not on byte boundry")]
+    NotOnByteBoundry,
+
+    #[error("Failed to decode huffman table")]
+    HuffmanDecodeError,
+    #[error("Huffman data is invalid: {0}")]
+    InvalidHuffmanTable(String),
 }
 
 impl ErrorTrait for CoreError {

@@ -5,7 +5,7 @@ use crate::{
         crc::{crc8, crc16},
         read_u64_be, sample_divisor,
     },
-    error::AudioError,
+    error::{AudioError, CoreError, Error},
 };
 use log::debug;
 
@@ -24,7 +24,7 @@ pub struct StreamInfo {
     pub interchannel_samples: u64,
 }
 
-pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamInfo, AudioError> {
+pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamInfo, CoreError> {
     let packed = read_u64_be(data, offset + 10)?;
 
     let sample_rate = ((packed >> 44) & 0xFFFFF) as u32;
@@ -43,7 +43,7 @@ pub fn decode_metadata_streaminfo(data: &[u8], offset: usize) -> Result<StreamIn
     })
 }
 
-pub fn read_utf8_uint(reader: &mut MSBBitReader) -> Result<u64, AudioError> {
+pub fn read_utf8_uint(reader: &mut MSBBitReader) -> Result<u64, Error> {
     let first = reader.read_bits(8)? as u8;
 
     if first & 0x80 == 0 {
@@ -59,7 +59,7 @@ pub fn read_utf8_uint(reader: &mut MSBBitReader) -> Result<u64, AudioError> {
     }
 
     if !(2..=7).contains(&count) {
-        return Err(AudioError::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize.into());
     }
 
     let mut value = (first & (0x7F >> count)) as u64;
@@ -68,7 +68,7 @@ pub fn read_utf8_uint(reader: &mut MSBBitReader) -> Result<u64, AudioError> {
         let byte = reader.read_bits(8)? as u8;
 
         if byte & 0xC0 != 0x80 {
-            return Err(AudioError::InvalidBlockSize);
+            return Err(AudioError::InvalidBlockSize.into());
         }
 
         value = (value << 6) | (byte & 0x3F) as u64;
@@ -77,7 +77,7 @@ pub fn read_utf8_uint(reader: &mut MSBBitReader) -> Result<u64, AudioError> {
     Ok(value)
 }
 
-pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
+pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, Error> {
     let mut offset = 0x4;
     let mut stream_info = None;
     loop {
@@ -102,7 +102,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     debug!("{:#?}", stream_info);
 
     if stream_info.is_none() {
-        return Err(AudioError::NoStreamInfoMetadata);
+        return Err(AudioError::NoStreamInfoMetadata.into());
     }
     let stream_info = stream_info.unwrap();
 
@@ -121,7 +121,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     while consumed < len {
         let sync_code = reader.read_bits(16)?;
         if sync_code != 0xFFF8 && sync_code != 0xFFF9 {
-            return Err(AudioError::NotOnByteBoundry);
+            return Err(CoreError::NotOnByteBoundry.into());
         }
 
         let block_size_bits_unchanged = reader.read_bits(4)? as u8;
@@ -179,7 +179,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
         }?;
 
         if reader.read_bits(1)? == 1 {
-            return Err(AudioError::AlignmentDrifted);
+            return Err(CoreError::AlignmentDrifted.into());
         }
 
         let _full_coded_number = read_utf8_uint(&mut reader)?;
@@ -211,7 +211,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
         let crc_byte = reader.read_bits(8)? as u8;
 
         if computed != crc_byte {
-            return Err(AudioError::CrcMismatch);
+            return Err(AudioError::CrcMismatch.into());
         }
 
         let block_size = block_size_bits.0 as usize;
@@ -237,7 +237,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
             let padding = reader.read_bits(padding_bits as u8)?;
 
             if padding != 0 {
-                return Err(AudioError::AlignmentDrifted);
+                return Err(CoreError::AlignmentDrifted.into());
             }
         }
 
@@ -250,7 +250,7 @@ pub fn decode_flac(bytes: &[u8]) -> Result<AudioRes, AudioError> {
         let stored_crc = reader.read_bits(16)? as u16;
 
         if computed_crc != stored_crc {
-            return Err(AudioError::CrcMismatch);
+            return Err(AudioError::CrcMismatch.into());
         }
 
         reader.drain_read();
@@ -327,15 +327,11 @@ pub fn sign_extend(raw: u32, bits: u32) -> i32 {
 }
 
 #[inline]
-pub fn read_signed(reader: &mut MSBBitReader, bits: u32) -> Result<i32, AudioError> {
+pub fn read_signed(reader: &mut MSBBitReader, bits: u32) -> Result<i32, CoreError> {
     Ok(sign_extend(reader.read_bits(bits as u8)? as u32, bits))
 }
 
-pub fn decode_subframe(
-    reader: &mut MSBBitReader,
-    buf: &mut [i32],
-    bits: u8,
-) -> Result<(), AudioError> {
+pub fn decode_subframe(reader: &mut MSBBitReader, buf: &mut [i32], bits: u8) -> Result<(), Error> {
     let header = reader.read_bits(8)? as u8;
     let kind = (header >> 1) & 0x3F;
 
@@ -346,11 +342,11 @@ pub fn decode_subframe(
     };
 
     if wasted >= bits as u32 {
-        return Err(AudioError::InvalidBitDepth);
+        return Err(AudioError::InvalidBitDepth.into());
     }
     let eff = bits as u32 - wasted;
     if eff > 32 {
-        return Err(AudioError::InvalidBitDepth);
+        return Err(AudioError::InvalidBitDepth.into());
     }
 
     match kind {
@@ -363,11 +359,11 @@ pub fn decode_subframe(
                 *s = read_signed(reader, eff)?;
             }
         }
-        0b000010..=0b000111 => return Err(AudioError::InvalidSubFrameType(kind)),
+        0b000010..=0b000111 => return Err(AudioError::InvalidSubFrameType(kind).into()),
         0b001000..=0b001100 => {
             let order = (kind - 0b001000) as usize;
             if order > buf.len() {
-                return Err(AudioError::InvalidBlockSize);
+                return Err(AudioError::InvalidBlockSize.into());
             }
             for s in &mut buf[..order] {
                 *s = read_signed(reader, eff)?;
@@ -375,11 +371,11 @@ pub fn decode_subframe(
             decode_residuals(reader, buf, order)?;
             fixed_restore(buf, order);
         }
-        0b001101..=0b011111 => return Err(AudioError::InvalidSubFrameType(kind)),
+        0b001101..=0b011111 => return Err(AudioError::InvalidSubFrameType(kind).into()),
         _ => {
             let order = (kind - 31) as usize;
             if order > buf.len() {
-                return Err(AudioError::InvalidBlockSize);
+                return Err(AudioError::InvalidBlockSize.into());
             }
             for s in &mut buf[..order] {
                 *s = read_signed(reader, eff)?;
@@ -387,7 +383,7 @@ pub fn decode_subframe(
 
             let precision_raw = reader.read_bits(4)? as u32;
             if precision_raw == 0b1111 {
-                return Err(AudioError::InvalidBitDepth);
+                return Err(AudioError::InvalidBitDepth.into());
             }
             let precision = precision_raw + 1;
             let shift = sign_extend(reader.read_bits(5)? as u32, 5);
@@ -422,7 +418,7 @@ pub fn decode_residuals(
     reader: &mut MSBBitReader,
     buf: &mut [i32],
     order: usize,
-) -> Result<(), AudioError> {
+) -> Result<(), Error> {
     let coded_residual = reader.read_bits(2)?;
     let param_bits = match coded_residual {
         0b00 => Ok(4_u8),
@@ -439,11 +435,11 @@ pub fn decode_residuals(
     let block_size = buf.len();
 
     if !block_size.is_multiple_of(partitions) {
-        return Err(AudioError::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize.into());
     }
     let per_partition = block_size / partitions;
     if per_partition < order {
-        return Err(AudioError::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize.into());
     }
 
     let mut pos = order;

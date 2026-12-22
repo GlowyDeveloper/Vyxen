@@ -1,5 +1,5 @@
 use crate::decoders::markers::*;
-use crate::error::AudioError;
+use crate::error::{AudioError, CoreError, Error};
 
 pub mod bitreader;
 pub mod crc;
@@ -10,6 +10,7 @@ pub mod mp3_consts;
 pub mod flac;
 pub mod mp3;
 pub mod ogg;
+pub mod png;
 pub mod vorbis;
 pub mod wav;
 
@@ -49,35 +50,31 @@ pub fn get_audio_format(data: &[u8]) -> AudioFormats {
     }
 }
 
-pub fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, AudioError> {
+pub fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, CoreError> {
     let slice = bytes
         .get(offset..offset + 2)
-        .ok_or(AudioError::UnexpectedEof(2, bytes.len()))?;
+        .ok_or(CoreError::UnexpectedEof(2, bytes.len()))?;
 
     Ok(u16::from_le_bytes(slice.try_into().unwrap()))
 }
 
-pub fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, AudioError> {
+pub fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, CoreError> {
     let slice = bytes
         .get(offset..offset + 4)
-        .ok_or(AudioError::UnexpectedEof(4, bytes.len()))?;
+        .ok_or(CoreError::UnexpectedEof(4, bytes.len()))?;
 
     Ok(u32::from_le_bytes(slice.try_into().unwrap()))
 }
 
-pub fn read_u64_be(bytes: &[u8], offset: usize) -> Result<u64, AudioError> {
+pub fn read_u64_be(bytes: &[u8], offset: usize) -> Result<u64, CoreError> {
     let slice = bytes
         .get(offset..offset + 8)
-        .ok_or(AudioError::UnexpectedEof(8, bytes.len()))?;
+        .ok_or(CoreError::UnexpectedEof(8, bytes.len()))?;
 
     Ok(u64::from_be_bytes(slice.try_into().unwrap()))
 }
 
-pub fn find_chunk(
-    bytes: &[u8],
-    id: &[u8; 4],
-    name: &'static str,
-) -> Result<(usize, u32), AudioError> {
+pub fn find_chunk(bytes: &[u8], id: &[u8; 4], name: &'static str) -> Result<(usize, u32), Error> {
     let mut pos: usize = 12;
 
     loop {

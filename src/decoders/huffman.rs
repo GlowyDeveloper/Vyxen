@@ -1,6 +1,6 @@
 use crate::decoders::bitreader::LSBBitReader;
 use crate::decoders::mp3_consts::*;
-use crate::error::AudioError;
+use crate::error::CoreError;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
@@ -178,7 +178,7 @@ fn reverse_bits(x: u32, bits: u8) -> u32 {
 }
 
 impl<T: Copy> HuffmanTable<T> {
-    pub fn from_codes(entries: &[(u32, u8, T)]) -> Result<Self, AudioError> {
+    pub fn from_codes(entries: &[(u32, u8, T)]) -> Result<Self, CoreError> {
         let mut nodes = vec![Node::Branch {
             zero: ABSENT,
             one: ABSENT,
@@ -191,7 +191,7 @@ impl<T: Copy> HuffmanTable<T> {
                 let (zero, one) = match &nodes[node_idx] {
                     Node::Branch { zero, one } => (*zero, *one),
                     Node::Leaf(_) => {
-                        return Err(AudioError::InvalidHuffmanTable(
+                        return Err(CoreError::InvalidHuffmanTable(
                             "prefix collision".to_string(),
                         ));
                     }
@@ -217,9 +217,7 @@ impl<T: Copy> HuffmanTable<T> {
                     node_idx = new_idx as usize;
                 } else {
                     if is_last {
-                        return Err(AudioError::InvalidHuffmanTable(
-                            "duplicate code".to_string(),
-                        ));
+                        return Err(CoreError::InvalidHuffmanTable("duplicate code".to_string()));
                     }
                     node_idx = next as usize;
                 }
@@ -270,13 +268,13 @@ fn walk<T: Copy>(
 pub fn decode_huffman_scalar<T: Copy>(
     reader: &mut LSBBitReader,
     table: &HuffmanTable<T>,
-) -> Result<T, AudioError> {
+) -> Result<T, CoreError> {
     let fast = table.fast();
     let max_len = fast.max_len();
     let peeked = reader.peek_bits(max_len);
     let (value, len) = fast
         .lookup_lsb_first(peeked, max_len)
-        .ok_or_else(|| AudioError::InvalidHuffmanTable("bad huffman code".into()))?;
+        .ok_or_else(|| CoreError::InvalidHuffmanTable("bad huffman code".into()))?;
     reader.consume_bits(len);
     Ok(value)
 }
@@ -314,11 +312,11 @@ pub struct Mp3Tables {
 }
 
 impl Mp3Tables {
-    pub fn new() -> Result<Self, AudioError> {
+    pub fn new() -> Result<Self, CoreError> {
         let mut big_value_tables: [Option<HuffmanSpec>; 32] = Default::default();
         let mut linbits = [0u8; 32];
 
-        fn build(src: &[i16]) -> Result<HuffmanSpec, AudioError> {
+        fn build(src: &[i16]) -> Result<HuffmanSpec, CoreError> {
             let entries = parse_mpg123_tree(src, decode_pair);
             Ok(Arc::new(HuffmanTable::from_codes(&entries)?))
         }

@@ -1,4 +1,4 @@
-use crate::error::AudioError;
+use crate::error::CoreError;
 
 pub struct MSBBitReader<'a> {
     data: &'a [u8],
@@ -57,7 +57,7 @@ impl<'a> MSBBitReader<'a> {
     }
 
     #[inline]
-    pub fn read_bits(&mut self, count: u8) -> Result<u64, AudioError> {
+    pub fn read_bits(&mut self, count: u8) -> Result<u64, CoreError> {
         debug_assert!(count <= 56);
         if count == 0 {
             return Ok(0);
@@ -67,7 +67,7 @@ impl<'a> MSBBitReader<'a> {
         if self.bit_count < count {
             self.refill();
             if self.bit_count < count {
-                return Err(AudioError::UnexpectedEof(self.pos, self.data.len()));
+                return Err(CoreError::UnexpectedEof(self.pos, self.data.len()));
             }
         }
 
@@ -78,7 +78,7 @@ impl<'a> MSBBitReader<'a> {
     }
 
     #[inline]
-    pub fn read_rice(&mut self, k: u32) -> Result<u32, AudioError> {
+    pub fn read_rice(&mut self, k: u32) -> Result<u32, CoreError> {
         debug_assert!(k <= 31);
         if self.bit_count < 48 {
             self.refill();
@@ -96,13 +96,13 @@ impl<'a> MSBBitReader<'a> {
         Ok((((q as u64) << k) | low) as u32)
     }
 
-    pub fn read_unary(&mut self) -> Result<u32, AudioError> {
+    pub fn read_unary(&mut self) -> Result<u32, CoreError> {
         let mut zeros = 0u32;
         loop {
             if self.bit_count == 0 {
                 self.refill();
                 if self.bit_count == 0 {
-                    return Err(AudioError::UnexpectedEof(self.pos, self.data.len()));
+                    return Err(CoreError::UnexpectedEof(self.pos, self.data.len()));
                 }
             }
 
@@ -142,7 +142,7 @@ impl<'a> MSBBitReader<'a> {
         result
     }
 
-    pub fn skip_bits(&mut self, mut count: usize) -> Result<(), AudioError> {
+    pub fn skip_bits(&mut self, mut count: usize) -> Result<(), CoreError> {
         while count > 0 {
             let step = count.min(56) as u8;
             self.read_bits(step)?;
@@ -169,7 +169,7 @@ impl<'a> LSBBitReader<'a> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn refill(&mut self) {
         if let Some(chunk) = self.data.get(self.pos..self.pos + 8) {
             let word = u64::from_le_bytes(chunk.try_into().unwrap());
@@ -225,8 +225,19 @@ impl<'a> LSBBitReader<'a> {
         self.bit_count -= count as u32;
     }
 
+    /// Consumes already buffered bits, failing instead of clamping. Never refills.
+    #[inline(always)]
+    pub fn try_consume(&mut self, count: u32) -> Result<(), CoreError> {
+        if count > self.bit_count {
+            return Err(CoreError::UnexpectedEof(self.pos, self.data.len()));
+        }
+        self.bit_buf >>= count;
+        self.bit_count -= count;
+        Ok(())
+    }
+
     #[inline]
-    pub fn read_bits(&mut self, count: u8) -> Result<u64, AudioError> {
+    pub fn read_bits(&mut self, count: u8) -> Result<u64, CoreError> {
         debug_assert!(count <= 56);
         if count == 0 {
             return Ok(0);
@@ -236,7 +247,7 @@ impl<'a> LSBBitReader<'a> {
         if self.bit_count < count {
             self.refill();
             if self.bit_count < count {
-                return Err(AudioError::UnexpectedEof(self.pos, self.data.len()));
+                return Err(CoreError::UnexpectedEof(self.pos, self.data.len()));
             }
         }
 
@@ -246,12 +257,29 @@ impl<'a> LSBBitReader<'a> {
         Ok(result)
     }
 
-    pub fn skip_bits(&mut self, mut count: usize) -> Result<(), AudioError> {
+    pub fn skip_bits(&mut self, mut count: usize) -> Result<(), CoreError> {
         while count > 0 {
             let step = count.min(56) as u8;
             self.read_bits(step)?;
             count -= step as usize;
         }
         Ok(())
+    }
+
+    pub fn align_to_byte(&mut self) {
+        self.consume_bits((self.bit_count % 8) as u8);
+    }
+
+    pub fn take_bytes(&mut self, len: usize) -> Result<&'a [u8], CoreError> {
+        debug_assert!(self.bit_count % 8 == 0);
+        let start = self.pos - (self.bit_count / 8) as usize;
+        let data = self.data;
+        let bytes = data
+            .get(start..start + len)
+            .ok_or(CoreError::UnexpectedEof(start, data.len()))?;
+        self.pos = start + len;
+        self.bit_buf = 0;
+        self.bit_count = 0;
+        Ok(bytes)
     }
 }

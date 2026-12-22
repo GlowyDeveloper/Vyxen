@@ -1,6 +1,6 @@
 use crate::{
     decoders::{AudioRes, bitreader::MSBBitReader, huffman::Mp3Tables, mp3_consts::*},
-    error::AudioError,
+    error::{AudioError, CoreError, Error},
 };
 use std::{f32, f64::consts::PI, sync::OnceLock};
 
@@ -49,7 +49,7 @@ pub fn read_side_info(
     reader: &mut MSBBitReader,
     channels: usize,
     version: Version,
-) -> Result<SideInfo, AudioError> {
+) -> Result<SideInfo, CoreError> {
     let main_data_begin = reader.read_bits(9)? as u16;
     reader.read_bits(if channels == 1 { 5 } else { 3 })?;
 
@@ -147,8 +147,8 @@ pub fn read_side_info(
     })
 }
 
-fn mp3_tables() -> Result<&'static Mp3Tables, AudioError> {
-    static TABLES: OnceLock<Result<Mp3Tables, AudioError>> = OnceLock::new();
+fn mp3_tables() -> Result<&'static Mp3Tables, CoreError> {
+    static TABLES: OnceLock<Result<Mp3Tables, CoreError>> = OnceLock::new();
     match TABLES.get_or_init(Mp3Tables::new) {
         Ok(tables) => Ok(tables),
         Err(e) => Err(e.clone()),
@@ -289,7 +289,7 @@ impl Default for SynthState {
     }
 }
 
-pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, AudioError> {
+pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, Error> {
     let tables = mp3_tables()?;
     let dsp = dsp();
     let mut pos = 0usize;
@@ -347,7 +347,7 @@ pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, AudioError> {
             }
         };
         if layer != 3 {
-            return Err(AudioError::NoAudioCodec);
+            return Err(AudioError::NoAudioCodec.into());
         }
         let uses_crc = reader.read_bits(1)? == 0;
 
@@ -606,7 +606,7 @@ pub fn huffman_decode(
     sfb_boundaries: &[usize],
     end_bit: usize,
     out: &mut [i32; 576],
-) -> Result<usize, AudioError> {
+) -> Result<usize, CoreError> {
     out.fill(0);
     let big_values_count = (info.big_values as usize * 2).min(576);
     let is_short = info.block_type == 2;
@@ -641,13 +641,13 @@ pub fn huffman_decode(
             continue;
         }
         let table = tables.big_value_tables[table_idx as usize].as_ref().ok_or(
-            AudioError::InvalidHuffmanTable(format!("Invalid index: {table_idx}")),
+            CoreError::InvalidHuffmanTable(format!("Invalid index: {table_idx}")),
         )?;
         let linbits = tables.linbits[table_idx as usize];
         let fast = table.fast();
         let ml = fast.max_len() as u32;
         if ml == 0 {
-            return Err(AudioError::HuffmanDecodeError);
+            return Err(CoreError::HuffmanDecodeError);
         }
 
         let mut i = start;
@@ -655,7 +655,7 @@ pub fn huffman_decode(
             reader.refill();
             let w = reader.peek_bits((ml + 2) as u8);
             let Some(((x, y), len)) = fast.lookup(w >> 2) else {
-                return Err(AudioError::HuffmanDecodeError);
+                return Err(CoreError::HuffmanDecodeError);
             };
             if linbits == 0 || (x < 15 && y < 15) {
                 let nx = (x != 0) as u32;
@@ -684,14 +684,14 @@ pub fn huffman_decode(
     let qfast = quad_table.fast();
     let qml = qfast.max_len() as u32;
     if qml == 0 {
-        return Err(AudioError::HuffmanDecodeError);
+        return Err(CoreError::HuffmanDecodeError);
     }
     let mut i = big_values_count;
     while i + 4 <= 576 && reader.bits_read() < end_bit {
         reader.refill();
         let w = reader.peek_bits((qml + 4) as u8);
         let Some((q, len)) = qfast.lookup(w >> 4) else {
-            return Err(AudioError::HuffmanDecodeError);
+            return Err(CoreError::HuffmanDecodeError);
         };
 
         let n0 = (q.v != 0) as u32;
@@ -720,7 +720,7 @@ fn read_signed_value(
     reader: &mut MSBBitReader,
     magnitude: i32,
     linbits: u8,
-) -> Result<i32, AudioError> {
+) -> Result<i32, CoreError> {
     if magnitude == 0 {
         return Ok(0);
     }
@@ -775,7 +775,7 @@ pub fn read_scale_factors(
     gr: usize,
     scfsi: &[bool; 4],
     prev_granule: Option<&ScaleFactors>,
-) -> Result<ScaleFactors, AudioError> {
+) -> Result<ScaleFactors, CoreError> {
     let (slen1, slen2) = slen_for(info.scalefac_compress, version);
     let mut sf = ScaleFactors::default();
 

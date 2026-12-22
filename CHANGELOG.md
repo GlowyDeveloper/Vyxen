@@ -14,6 +14,7 @@
   - FLAC
   - MP3
   - Vorbis
+  - PNG
 - More error types
 
 ### Fixes

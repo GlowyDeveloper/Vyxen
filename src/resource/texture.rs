@@ -1,12 +1,12 @@
 use crate::{
     Vector2,
+    decoders::png::decode_png,
     error::{CoreError, Error},
     resource::{Resource, color::Color},
 };
-use png::{ColorType, Decoder, DecodingError, Transformations};
 use std::{
     any::Any,
-    io::{Cursor, ErrorKind},
+    io::ErrorKind,
 };
 use zune_jpeg::{
     errors::DecodeErrors,
@@ -50,84 +50,10 @@ impl Resource for Texture {
         }
 
         if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-            let mut decoder = Decoder::new(Cursor::new(data));
-            decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
-
-            let mut reader = decoder.read_info().map_err(|e| match e {
-                DecodingError::IoError(e) => Error::Io(e.kind()),
-                _ => CoreError::InvalidPNG.into(),
-            })?;
-
-            let mut buf: Vec<u8> = vec![
-                0;
-                reader
-                    .output_buffer_size()
-                    .ok_or(Error::Core(CoreError::CannotGetDimensions))?
-            ];
-
-            let info = reader.next_frame(&mut buf).map_err(|e| match e {
-                DecodingError::IoError(e) => Error::Io(e.kind()),
-                _ => CoreError::InvalidPNG.into(),
-            })?;
-
-            let width = info.width;
-            let height = info.height;
-
-            buf.truncate(info.buffer_size());
-
-            let rgba = match info.color_type {
-                ColorType::Rgba => buf,
-
-                ColorType::Rgb => {
-                    let mut out = Vec::with_capacity((width * height * 4) as usize);
-
-                    for rgb in buf.chunks_exact(3) {
-                        out.push(rgb[0]);
-                        out.push(rgb[1]);
-                        out.push(rgb[2]);
-                        out.push(255);
-                    }
-
-                    out
-                }
-
-                ColorType::Grayscale => {
-                    let mut out = Vec::with_capacity((width * height * 4) as usize);
-
-                    for &g in &buf {
-                        out.push(g);
-                        out.push(g);
-                        out.push(g);
-                        out.push(255);
-                    }
-
-                    out
-                }
-
-                ColorType::GrayscaleAlpha => {
-                    let mut out = Vec::with_capacity((width * height * 4) as usize);
-
-                    for ga in buf.chunks_exact(2) {
-                        let g = ga[0];
-                        let a = ga[1];
-
-                        out.push(g);
-                        out.push(g);
-                        out.push(g);
-                        out.push(a);
-                    }
-
-                    out
-                }
-
-                ColorType::Indexed => return Err(CoreError::FailedToExpand.into()),
-            };
+            let (rgba, dim) = decode_png(data)?;
 
             Ok(Self {
-                dim: Vector2 {
-                    x: width as f32,
-                    y: height as f32,
-                },
+                dim,
                 rgba,
                 tint: None,
                 grayscale: false,
@@ -160,7 +86,7 @@ impl Resource for Texture {
                 invert: false,
             })
         } else {
-            Err(CoreError::UnsupportedFileFormat.into())
+            Err(CoreError::UnsupportedFileFormat(["png", "jpeg"].into()).into())
         }
     }
 
@@ -280,26 +206,24 @@ mod tests {
     #[test]
     fn test_magic_numbers() {
         let png_chunk = [
-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
         ];
         let png = Texture::load(&png_chunk);
         assert_ne!(png.err().unwrap().to_string(), "Unsupported image format");
 
         let jpeg_chunk = [
-            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01,
-            0x00, 0x60,
+            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46
         ];
         let jpeg = Texture::load(&jpeg_chunk);
         assert_ne!(jpeg.err().unwrap().to_string(), "Unsupported image format");
 
         let webp_chunk = [
-            0x52, 0x49, 0x46, 0x46, 0x88, 0x0D, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50,
-            0x38, 0x58,
+            0x52, 0x49, 0x46, 0x46, 0x88, 0x0D, 0x00, 0x00
         ];
         let webp = Texture::load(&webp_chunk);
         assert_eq!(
             webp.err().unwrap(),
-            Error::Core(CoreError::UnsupportedFileFormat)
+            Error::Core(CoreError::UnsupportedFileFormat(["png", "jpeg"].into()))
         );
     }
 }

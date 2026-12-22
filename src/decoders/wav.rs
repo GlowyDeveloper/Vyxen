@@ -1,6 +1,6 @@
 use crate::{
     decoders::{AudioRes, find_chunk, read_u16_le, read_u32_le, sample_divisor},
-    error::AudioError,
+    error::{AudioError, CoreError, Error},
 };
 use log::debug;
 
@@ -20,7 +20,7 @@ pub const MULAW_GUID: [u8; 16] = [
     0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
 ];
 
-pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, AudioError> {
+pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, Error> {
     let (fmt_pos, _fmt_size) = find_chunk(bytes, b"fmt ", "fmt ")?;
 
     let channels = read_u16_le(bytes, fmt_pos + 0xA)?;
@@ -37,7 +37,7 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     let (data_pos, sample_amount) = find_chunk(bytes, b"data", "data")?;
 
     if bits_per_sample == 0 || bits_per_sample % 8 != 0 {
-        return Err(AudioError::UnsupportedBitDepth(bits_per_sample));
+        return Err(AudioError::UnsupportedBitDepth(bits_per_sample).into());
     }
     let sample_size_bytes = bits_per_sample / 8;
 
@@ -57,10 +57,7 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     let expected_block_align = channels as u32 * bits_per_sample as u32 / 8;
 
     if block_align as u32 != expected_block_align {
-        return Err(AudioError::InvalidBlockAlign(
-            expected_block_align,
-            block_align,
-        ));
+        return Err(AudioError::InvalidBlockAlign(expected_block_align, block_align).into());
     }
 
     let start = data_pos
@@ -71,7 +68,7 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioRes, AudioError> {
         .checked_add(sample_amount as usize)
         .ok_or(AudioError::ArithmeticOverflow)?;
 
-    let data = bytes.get(start..end).ok_or(AudioError::UnexpectedEof(
+    let data = bytes.get(start..end).ok_or(CoreError::UnexpectedEof(
         sample_amount as usize,
         bytes.len(),
     ))?;
@@ -170,17 +167,17 @@ pub fn decode_wfe_format(
     fmt_pos: usize,
     channels: u16,
     bits_per_sample: u16,
-) -> Result<u16, AudioError> {
+) -> Result<u16, Error> {
     let fmt_size = read_u32_le(bytes, fmt_pos + 4)?;
 
     if fmt_size < 40 {
-        return Err(AudioError::InvalidFmtChunkSize(fmt_size));
+        return Err(AudioError::InvalidFmtChunkSize(fmt_size).into());
     }
 
     let extension_size = read_u16_le(bytes, fmt_pos + 0x18)?;
 
     if extension_size < 22 {
-        return Err(AudioError::InvalidExtensionSize(extension_size));
+        return Err(AudioError::InvalidExtensionSize(extension_size).into());
     }
 
     let valid_bits = read_u16_le(bytes, fmt_pos + 0x1A)?;
@@ -189,7 +186,7 @@ pub fn decode_wfe_format(
 
     let guid = bytes
         .get(fmt_pos + 0x20..fmt_pos + 0x30)
-        .ok_or(AudioError::UnexpectedEof(16, bytes.len()))?;
+        .ok_or(CoreError::UnexpectedEof(16, bytes.len()))?;
 
     debug!(
         "WAVE_FORMAT_EXTENSIBLE:
@@ -198,14 +195,11 @@ pub fn decode_wfe_format(
     );
 
     if valid_bits == 0 || valid_bits > bits_per_sample {
-        return Err(AudioError::InvalidValidBitsPerSample(
-            valid_bits,
-            bits_per_sample,
-        ));
+        return Err(AudioError::InvalidValidBitsPerSample(valid_bits, bits_per_sample).into());
     }
 
     if channel_mask != 0 && channel_mask.count_ones() as u16 != channels {
-        return Err(AudioError::InvalidChannelMask(channel_mask, channels));
+        return Err(AudioError::InvalidChannelMask(channel_mask, channels).into());
     }
 
     let resolved = if guid == PCM_GUID {
@@ -219,7 +213,7 @@ pub fn decode_wfe_format(
     } else {
         let mut guid_bytes = [0u8; 16];
         guid_bytes.copy_from_slice(guid);
-        return Err(AudioError::UnsupportedSubFormat(guid_bytes));
+        return Err(AudioError::UnsupportedSubFormat(guid_bytes).into());
     };
 
     debug!("WAVE_FORMAT_EXTENSIBLE resolved to format 0x{resolved:x}");

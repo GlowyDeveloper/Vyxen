@@ -10,7 +10,7 @@ use crate::{
         huffman::{HuffmanTable, decode_huffman_scalar},
         ilog, lookup1_values,
     },
-    error::AudioError,
+    error::{AudioError, CoreError, Error},
 };
 
 pub struct VorbisCodebook {
@@ -67,10 +67,10 @@ pub struct VqLookup {
     pub multiplicands: Vec<u32>,
 }
 
-fn decode_codebook(reader: &mut LSBBitReader) -> Result<VorbisCodebook, AudioError> {
+fn decode_codebook(reader: &mut LSBBitReader) -> Result<VorbisCodebook, CoreError> {
     let sync = reader.read_bits(24)?;
     if sync != 0x564342 {
-        return Err(AudioError::InvalidHuffmanTable("bad codebook sync".into()));
+        return Err(CoreError::InvalidHuffmanTable("bad codebook sync".into()));
     }
 
     let dimensions = reader.read_bits(16)? as u16;
@@ -139,7 +139,7 @@ fn decode_codebook(reader: &mut LSBBitReader) -> Result<VorbisCodebook, AudioErr
                 multiplicands,
             })
         }
-        _ => return Err(AudioError::InvalidHuffmanTable("bad lookup_type".into())),
+        _ => return Err(CoreError::InvalidHuffmanTable("bad lookup_type".into())),
     };
 
     let lookup_values = if lookup_type == 1 {
@@ -236,7 +236,7 @@ impl VorbisCodebook {
     }
 
     #[inline(always)]
-    fn decode_entry(&self, reader: &mut LSBBitReader) -> Result<u32, AudioError> {
+    fn decode_entry(&self, reader: &mut LSBBitReader) -> Result<u32, CoreError> {
         if self.lut.bits != 0 {
             let peek = reader.peek_bits_nonzero(self.lut.bits) as usize;
             let e = self.lut.table[peek];
@@ -251,15 +251,15 @@ impl VorbisCodebook {
 
     #[cold]
     #[inline(never)]
-    fn decode_entry_slow(&self, reader: &mut LSBBitReader) -> Result<u32, AudioError> {
+    fn decode_entry_slow(&self, reader: &mut LSBBitReader) -> Result<u32, CoreError> {
         let huffman = self.huffman.as_ref().ok_or_else(|| {
-            AudioError::InvalidHuffmanTable("codebook has no huffman table".into())
+            CoreError::InvalidHuffmanTable("codebook has no huffman table".into())
         })?;
         decode_huffman_scalar(reader, huffman)
     }
 }
 
-fn assign_codewords(lengths: &[Option<u8>]) -> Result<Vec<(u32, u8, u32)>, AudioError> {
+fn assign_codewords(lengths: &[Option<u8>]) -> Result<Vec<(u32, u8, u32)>, CoreError> {
     let mut entries = Vec::new();
     let mut available = [0u32; 33];
     let mut first = true;
@@ -282,7 +282,7 @@ fn assign_codewords(lengths: &[Option<u8>]) -> Result<Vec<(u32, u8, u32)>, Audio
             z -= 1;
         }
         if z == 0 {
-            return Err(AudioError::InvalidHuffmanTable(
+            return Err(CoreError::InvalidHuffmanTable(
                 "vorbis codebook: overspecified tree".into(),
             ));
         }
@@ -398,7 +398,7 @@ fn decode_mapping(
     channels: u8,
     floor_count: usize,
     residue_count: usize,
-) -> Result<VorbisMapping, AudioError> {
+) -> Result<VorbisMapping, CoreError> {
     let has_submaps = reader.read_bits(1)? == 1;
     let submap_count = if has_submaps {
         (reader.read_bits(4)? as u32) + 1
@@ -415,7 +415,7 @@ fn decode_mapping(
             let magnitude = reader.read_bits(channel_bits)? as u8;
             let angle = reader.read_bits(channel_bits)? as u8;
             if magnitude == angle || magnitude >= channels || angle >= channels {
-                return Err(AudioError::InvalidHuffmanTable(
+                return Err(CoreError::InvalidHuffmanTable(
                     "mapping: bad coupling channel pair".into(),
                 ));
             }
@@ -425,7 +425,7 @@ fn decode_mapping(
 
     let reserved = reader.read_bits(2)?;
     if reserved != 0 {
-        return Err(AudioError::InvalidHuffmanTable(
+        return Err(CoreError::InvalidHuffmanTable(
             "mapping: reserved bits nonzero".into(),
         ));
     }
@@ -435,7 +435,7 @@ fn decode_mapping(
         for ch in mux.iter_mut() {
             *ch = reader.read_bits(4)? as u8;
             if *ch as u32 >= submap_count {
-                return Err(AudioError::InvalidHuffmanTable(
+                return Err(CoreError::InvalidHuffmanTable(
                     "mapping: mux index out of range".into(),
                 ));
             }
@@ -448,7 +448,7 @@ fn decode_mapping(
         let floor = reader.read_bits(8)? as u8;
         let residue = reader.read_bits(8)? as u8;
         if floor as usize >= floor_count || residue as usize >= residue_count {
-            return Err(AudioError::InvalidHuffmanTable(
+            return Err(CoreError::InvalidHuffmanTable(
                 "mapping: floor/residue index out of range".into(),
             ));
         }
@@ -477,9 +477,9 @@ fn decode_residue(
     reader: &mut LSBBitReader,
     residue_type: u16,
     codebook_count: usize,
-) -> Result<VorbisResidue, AudioError> {
+) -> Result<VorbisResidue, CoreError> {
     if residue_type > 2 {
-        return Err(AudioError::InvalidHuffmanTable("bad residue type".into()));
+        return Err(CoreError::InvalidHuffmanTable("bad residue type".into()));
     }
 
     let begin = reader.read_bits(24)? as u32;
@@ -489,7 +489,7 @@ fn decode_residue(
     let classbook = reader.read_bits(8)? as u8;
 
     if classbook as usize >= codebook_count {
-        return Err(AudioError::InvalidHuffmanTable(
+        return Err(CoreError::InvalidHuffmanTable(
             "residue: classbook index out of range".into(),
         ));
     }
@@ -513,7 +513,7 @@ fn decode_residue(
             if bits & (1 << j) != 0 {
                 let book = reader.read_bits(8)? as u8;
                 if book as usize >= codebook_count {
-                    return Err(AudioError::InvalidHuffmanTable(
+                    return Err(CoreError::InvalidHuffmanTable(
                         "residue: book index out of range".into(),
                     ));
                 }
@@ -573,7 +573,7 @@ pub enum FloorCurve {
 fn decode_floor0(
     reader: &mut LSBBitReader,
     codebook_count: usize,
-) -> Result<VorbisFloor, AudioError> {
+) -> Result<VorbisFloor, CoreError> {
     let order = reader.read_bits(8)? as u8;
     reader.read_bits(32)?;
     let amplitude_bits = reader.read_bits(6)? as u8;
@@ -584,7 +584,7 @@ fn decode_floor0(
     for _ in 0..number_of_books {
         let book = reader.read_bits(8)? as u8;
         if book as usize >= codebook_count {
-            return Err(AudioError::InvalidHuffmanTable(
+            return Err(CoreError::InvalidHuffmanTable(
                 "floor0: book index out of range".into(),
             ));
         }
@@ -601,7 +601,7 @@ fn decode_floor0(
 fn decode_floor1(
     reader: &mut LSBBitReader,
     codebook_count: usize,
-) -> Result<VorbisFloor, AudioError> {
+) -> Result<VorbisFloor, CoreError> {
     let partitions = reader.read_bits(5)? as usize;
 
     let mut partition_class_list = Vec::with_capacity(partitions);
@@ -623,7 +623,7 @@ fn decode_floor1(
         let masterbook = if subclass_bits != 0 {
             let book = reader.read_bits(8)? as u8;
             if book as usize >= codebook_count {
-                return Err(AudioError::InvalidHuffmanTable(
+                return Err(CoreError::InvalidHuffmanTable(
                     "floor1: masterbook index out of range".into(),
                 ));
             }
@@ -638,7 +638,7 @@ fn decode_floor1(
             let raw = reader.read_bits(8)? as i16;
             let book = raw - 1;
             if book >= 0 && book as usize >= codebook_count {
-                return Err(AudioError::InvalidHuffmanTable(
+                return Err(CoreError::InvalidHuffmanTable(
                     "floor1: subclass book index out of range".into(),
                 ));
             }
@@ -655,7 +655,7 @@ fn decode_floor1(
 
     for &c in &partition_class_list {
         if c as usize >= classes.len() {
-            return Err(AudioError::InvalidHuffmanTable(
+            return Err(CoreError::InvalidHuffmanTable(
                 "floor1: partition class out of range".into(),
             ));
         }
@@ -736,7 +736,7 @@ fn apply_floor1_curve(
     range: i32,
     out: &mut [f32],
     scratch: &mut Floor1Scratch,
-) -> Result<(), AudioError> {
+) -> Result<(), CoreError> {
     let n = out.len();
     let count = floor1.x_list.len();
 
@@ -753,9 +753,9 @@ fn apply_floor1_curve(
     for i in 2..count {
         let (lo, hi) = floor1.neighbors[i];
         let lo =
-            lo.ok_or_else(|| AudioError::InvalidHuffmanTable("floor1: no low neighbor".into()))?;
+            lo.ok_or_else(|| CoreError::InvalidHuffmanTable("floor1: no low neighbor".into()))?;
         let hi =
-            hi.ok_or_else(|| AudioError::InvalidHuffmanTable("floor1: no high neighbor".into()))?;
+            hi.ok_or_else(|| CoreError::InvalidHuffmanTable("floor1: no high neighbor".into()))?;
 
         let predicted = render_point(
             floor1.x_list[lo] as i32,
@@ -1155,7 +1155,7 @@ fn apply_inverse_coupling(spectral: &mut [Vec<f32>], mapping: &VorbisMapping, n:
     }
 }
 
-fn read_large_bits(reader: &mut LSBBitReader, count: u16) -> Result<u64, AudioError> {
+fn read_large_bits(reader: &mut LSBBitReader, count: u16) -> Result<u64, CoreError> {
     let remainder = count % 56;
     let evens = (count - remainder) / 56;
     let mut sum = 0_u64;
@@ -1171,17 +1171,17 @@ fn vq_vector<'a>(
     cb: &'a VorbisCodebook,
     entry: u32,
     tmp: &'a mut Vec<f32>,
-) -> Result<&'a [f32], AudioError> {
+) -> Result<&'a [f32], CoreError> {
     let d = cb.dimensions as usize;
     if !cb.vq_flat.is_empty() {
         let start = entry as usize * d;
         return cb
             .vq_flat
             .get(start..start + d)
-            .ok_or_else(|| AudioError::InvalidHuffmanTable("vq entry out of range".into()));
+            .ok_or_else(|| CoreError::InvalidHuffmanTable("vq entry out of range".into()));
     }
     if cb.vq_lookup.is_none() {
-        return Err(AudioError::InvalidHuffmanTable(
+        return Err(CoreError::InvalidHuffmanTable(
             "codebook has no vq_lookup".into(),
         ));
     }
@@ -1210,7 +1210,7 @@ fn decode_residue_packet(
     blocksize: u32,
     out: &mut [Vec<f32>],
     scratch: &mut ResidueScratch,
-) -> Result<(), AudioError> {
+) -> Result<(), CoreError> {
     let nch = channels_in_submap.len();
     let n = (blocksize / 2) as usize;
 
@@ -1227,16 +1227,16 @@ fn decode_residue_packet(
     let classbook = codebooks
         .get(residue_spec.classbook as usize)
         .ok_or_else(|| {
-            AudioError::InvalidHuffmanTable("residue: classbook index out of range".into())
+            CoreError::InvalidHuffmanTable("residue: classbook index out of range".into())
         })?;
     if classbook.huffman.is_none() {
-        return Err(AudioError::InvalidHuffmanTable(
+        return Err(CoreError::InvalidHuffmanTable(
             "residue: classbook has no huffman table".into(),
         ));
     }
     let classword_per_codeword = classbook.dimensions as u32;
     if classword_per_codeword == 0 {
-        return Err(AudioError::InvalidHuffmanTable(
+        return Err(CoreError::InvalidHuffmanTable(
             "residue: classbook has zero dimensions".into(),
         ));
     }
@@ -1326,13 +1326,13 @@ fn decode_residue_packet(
                 };
                 let vqbook_cb = &codebooks[vqbook_idx as usize];
                 if vqbook_cb.huffman.is_none() {
-                    return Err(AudioError::InvalidHuffmanTable(
+                    return Err(CoreError::InvalidHuffmanTable(
                         "residue: book has no huffman table".into(),
                     ));
                 }
                 let dims = vqbook_cb.dimensions as usize;
                 if dims == 0 {
-                    return Err(AudioError::InvalidHuffmanTable(
+                    return Err(CoreError::InvalidHuffmanTable(
                         "residue: book has zero dimensions".into(),
                     ));
                 }
@@ -1540,7 +1540,7 @@ impl ImdctTable {
 
 type WindowCache = HashMap<(u32, bool, bool), (Vec<f32>, usize, usize)>;
 
-pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioError> {
+pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, Error> {
     let mut reader = LSBBitReader::new(stream_packets[0]);
     reader.skip_bits(88)?;
 
@@ -1557,14 +1557,15 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
     let blocksize_1: u32 = 1 << exp1;
 
     if !(6..=13).contains(&exp0) || !(6..=13).contains(&exp1) || blocksize_0 > blocksize_1 {
-        return Err(AudioError::InvalidBlockSize);
+        return Err(AudioError::InvalidBlockSize.into());
     }
 
     let framing_flag = reader.read_bits(1)? == 1;
     if !framing_flag {
-        return Err(AudioError::InvalidHuffmanTable(
+        return Err(CoreError::InvalidHuffmanTable(
             "identification header framing bit mismatch".into(),
-        ));
+        )
+        .into());
     }
 
     debug!(
@@ -1591,9 +1592,9 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
     for _ in 0..time_count {
         let placeholder = reader.read_bits(16)?;
         if placeholder != 0 {
-            return Err(AudioError::InvalidHuffmanTable(
-                "nonzero time-domain transform".into(),
-            ));
+            return Err(
+                CoreError::InvalidHuffmanTable("nonzero time-domain transform".into()).into(),
+            );
         }
     }
 
@@ -1604,7 +1605,7 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
         floors.push(match floor_type {
             0 => decode_floor0(&mut reader, codebooks.len())?,
             1 => decode_floor1(&mut reader, codebooks.len())?,
-            _ => return Err(AudioError::InvalidHuffmanTable("bad floor type".into())),
+            _ => return Err(CoreError::InvalidHuffmanTable("bad floor type".into()).into()),
         });
     }
     let residue_count = (reader.read_bits(6)? as u32) + 1;
@@ -1644,7 +1645,7 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
     for _ in 0..mapping_count {
         let mapping_type = reader.read_bits(16)?;
         if mapping_type != 0 {
-            return Err(AudioError::InvalidHuffmanTable("bad mapping type".into()));
+            return Err(CoreError::InvalidHuffmanTable("bad mapping type".into()).into());
         }
         mappings.push(decode_mapping(
             &mut reader,
@@ -1661,15 +1662,16 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
         let window_type = reader.read_bits(16)?;
         let transform_type = reader.read_bits(16)?;
         if window_type != 0 || transform_type != 0 {
-            return Err(AudioError::InvalidHuffmanTable(
+            return Err(CoreError::InvalidHuffmanTable(
                 "mode: nonzero window/transform type".into(),
-            ));
+            )
+            .into());
         }
         let mapping = reader.read_bits(8)? as u8;
         if mapping as usize >= mappings.len() {
-            return Err(AudioError::InvalidHuffmanTable(
-                "mode: mapping index out of range".into(),
-            ));
+            return Err(
+                CoreError::InvalidHuffmanTable("mode: mapping index out of range".into()).into(),
+            );
         }
         modes.push(VorbisMode {
             block_flag,
@@ -1678,9 +1680,9 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
     }
 
     if reader.read_bits(1)? != 1 {
-        return Err(AudioError::InvalidHuffmanTable(
-            "setup header framing bit mismatch".into(),
-        ));
+        return Err(
+            CoreError::InvalidHuffmanTable("setup header framing bit mismatch".into()).into(),
+        );
     }
 
     let mode_bits = ilog(mode_count - 1) as u8;
@@ -1708,7 +1710,7 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
             }
             let mode_number = r.read_bits(mode_bits)? as usize;
             let mode = modes.get(mode_number).ok_or_else(|| {
-                AudioError::InvalidHuffmanTable("audio packet: bad mode number".into())
+                CoreError::InvalidHuffmanTable("audio packet: bad mode number".into())
             })?;
             let bs = if mode.block_flag {
                 blocksize_1
@@ -1736,7 +1738,7 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
 
         let mode_number = reader.read_bits(mode_bits)? as usize;
         let mode = modes.get(mode_number).ok_or_else(|| {
-            AudioError::InvalidHuffmanTable("audio packet: bad mode number".into())
+            CoreError::InvalidHuffmanTable("audio packet: bad mode number".into())
         })?;
 
         let mapping = &mappings[mode.mapping as usize];
@@ -1772,21 +1774,21 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
         let mut floor_results: Vec<Option<FloorCurve>> = Vec::with_capacity(channels as usize);
         for i in 0..channels {
             let submap_idx = *mapping.mux.get(i as usize).ok_or_else(|| {
-                AudioError::InvalidHuffmanTable(format!(
+                CoreError::InvalidHuffmanTable(format!(
                     "audio packet: missing mux for channel {}",
                     i
                 ))
             })? as usize;
 
             let submap = mapping.submaps.get(submap_idx).ok_or_else(|| {
-                AudioError::InvalidHuffmanTable(format!(
+                CoreError::InvalidHuffmanTable(format!(
                     "audio packet: bad submap for channel {}",
                     i
                 ))
             })?;
 
             let floor_number = floors.get(submap.floor as usize).ok_or_else(|| {
-                AudioError::InvalidHuffmanTable(format!(
+                CoreError::InvalidHuffmanTable(format!(
                     "audio packet: missing floor for channel {}",
                     i
                 ))
@@ -1800,9 +1802,7 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
                             ilog((floor0.book_list.len() as u32).saturating_sub(1)) as u8;
                         let booknumber = reader.read_bits(book_bits)? as usize;
                         let book_idx = *floor0.book_list.get(booknumber).ok_or_else(|| {
-                            AudioError::InvalidHuffmanTable(
-                                "floor0: booknumber out of range".into(),
-                            )
+                            CoreError::InvalidHuffmanTable("floor0: booknumber out of range".into())
                         })?;
                         let codebook = &codebooks[book_idx as usize];
 
@@ -1846,7 +1846,7 @@ pub fn decode_vorbis_ogg(stream_packets: Vec<&[u8]>) -> Result<AudioRes, AudioEr
                             let mut cval: i16 = 0;
                             if cbits > 0 {
                                 let masterbook_idx = class.masterbook.ok_or_else(|| {
-                                    AudioError::InvalidHuffmanTable(
+                                    CoreError::InvalidHuffmanTable(
                                         "floor1: missing masterbook".into(),
                                     )
                                 })?;

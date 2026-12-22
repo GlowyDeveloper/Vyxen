@@ -1,6 +1,6 @@
 use crate::{
     decoders::{AudioRes, flac::decode_flac, vorbis::decode_vorbis_ogg},
-    error::AudioError,
+    error::{AudioError, CoreError, Error},
 };
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -13,18 +13,18 @@ pub struct OggPage<'a> {
 }
 
 #[inline]
-fn parse_page<'a>(bytes: &'a [u8], offset: &mut usize) -> Result<Option<OggPage<'a>>, AudioError> {
+fn parse_page<'a>(bytes: &'a [u8], offset: &mut usize) -> Result<Option<OggPage<'a>>, CoreError> {
     let pos = *offset;
     if pos >= bytes.len() {
         return Ok(None);
     }
     if pos + 27 > bytes.len() {
-        return Err(AudioError::UnexpectedEof(pos, bytes.len()));
+        return Err(CoreError::UnexpectedEof(pos, bytes.len()));
     }
 
     let hdr = &bytes[pos..pos + 27];
     if &hdr[0..4] != b"OggS" || hdr[4] != 0 {
-        return Err(AudioError::NotOnByteBoundry);
+        return Err(CoreError::NotOnByteBoundry);
     }
 
     let granule_pos = u64::from_le_bytes(hdr[6..14].try_into().unwrap());
@@ -34,14 +34,14 @@ fn parse_page<'a>(bytes: &'a [u8], offset: &mut usize) -> Result<Option<OggPage<
     let seg_start = pos + 27;
     let seg_end = seg_start + num_segments;
     if seg_end > bytes.len() {
-        return Err(AudioError::UnexpectedEof(seg_end, bytes.len()));
+        return Err(CoreError::UnexpectedEof(seg_end, bytes.len()));
     }
     let segments = &bytes[seg_start..seg_end];
 
     let body_len: usize = segments.iter().map(|&s| s as usize).sum();
     let body_end = seg_end + body_len;
     if body_end > bytes.len() {
-        return Err(AudioError::UnexpectedEof(body_end, bytes.len()));
+        return Err(CoreError::UnexpectedEof(body_end, bytes.len()));
     }
     let body = &bytes[seg_end..body_end];
 
@@ -55,7 +55,7 @@ fn parse_page<'a>(bytes: &'a [u8], offset: &mut usize) -> Result<Option<OggPage<
     }))
 }
 
-pub fn decode_ogg(bytes: &[u8]) -> Result<AudioRes, AudioError> {
+pub fn decode_ogg(bytes: &[u8]) -> Result<AudioRes, Error> {
     let mut offset = 0usize;
     let mut partial_packets: HashMap<u32, Vec<u8>> = HashMap::new();
     let mut packets: Vec<(u32, Cow<'_, [u8]>, u64)> = Vec::new();
@@ -87,7 +87,7 @@ pub fn decode_ogg(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     }
 
     let Some((target_serial, first_pkt, _)) = packets.first() else {
-        return Err(AudioError::UnexpectedEof(0, 0));
+        return Err(CoreError::UnexpectedEof(0, 0).into());
     };
     let target_serial = *target_serial;
 
@@ -99,11 +99,11 @@ pub fn decode_ogg(bytes: &[u8]) -> Result<AudioRes, AudioError> {
 
     if first_pkt.starts_with(b"\x7fFLAC") {
         let Some(&first_pkt) = stream_packets.first() else {
-            return Err(AudioError::NoStreamInfoMetadata);
+            return Err(AudioError::NoStreamInfoMetadata.into());
         };
 
         if first_pkt.len() < 51 || !first_pkt.starts_with(b"\x7fFLAC") {
-            return Err(AudioError::NoStreamInfoMetadata);
+            return Err(AudioError::NoStreamInfoMetadata.into());
         }
 
         let total_len: usize = stream_packets.iter().map(|p| p.len()).sum::<usize>() - 9;
@@ -119,6 +119,6 @@ pub fn decode_ogg(bytes: &[u8]) -> Result<AudioRes, AudioError> {
     } else if first_pkt.starts_with(b"\x01vorbis") {
         decode_vorbis_ogg(stream_packets)
     } else {
-        Err(AudioError::NoAudioCodec)
+        Err(AudioError::NoAudioCodec.into())
     }
 }

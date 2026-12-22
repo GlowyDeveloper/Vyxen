@@ -28,17 +28,11 @@ pub enum AudioError {
     InvalidChannelMask(u32, u16),
     #[error("Arithmetic overflow while computing chunk offsets")]
     ArithmeticOverflow,
-    #[error(
-        "Unexpected end of data: tried to read {0} byte(s), but only {1} byte(s) are available"
-    )]
-    UnexpectedEof(usize, usize),
 
     #[error("Metadata block of type 127 (Forbidden)")]
     InvalidMetadataBlockType,
     #[error("Audio missing StreamInfo metadata block")]
     NoStreamInfoMetadata,
-    #[error("Chunk is not on byte boundry")]
-    NotOnByteBoundry,
     #[error("Block size 0 is not allowed")]
     InvalidBlockSize,
     #[error("Sample Rate chosen is not supported by this format")]
@@ -47,10 +41,6 @@ pub enum AudioError {
     InvalidChannelBits,
     #[error("Bit depth is reserved and cannot be used")]
     InvalidBitDepth,
-    #[error(
-        "The byte alignment has drifted. This either means there's an issue in an audio file or the audio decoder drifted"
-    )]
-    AlignmentDrifted,
     #[error("The computed crc does not match crc inside the audio file")]
     CrcMismatch,
     #[error("This sub frame type ({0}) is not allowed by FLAC")]
@@ -68,11 +58,6 @@ pub enum AudioError {
     InvalidEmphasis,
     #[error("Version 1 (0b01, not MPEG-1) is reserved")]
     InvalidVersion,
-
-    #[error("Failed to decode huffman table")]
-    HuffmanDecodeError,
-    #[error("Huffman data is invalid: {0}")]
-    InvalidHuffmanTable(String),
 
     #[error("Codebook is not starting where it should")]
     InvalidCodebookSync,
