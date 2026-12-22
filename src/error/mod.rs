@@ -37,7 +37,7 @@ impl Error {
     /// ```rust
     /// use vyxen::error::{Error, AudioError, RendererError, ErrorCategory};
     ///
-    /// let error1 = Error::Audio(AudioError::CantFindAudioFormat);
+    /// let error1 = Error::Audio(AudioError::NoAudioCodec);
     /// let category1 = error1.category();
     ///
     /// assert_eq!(category1, ErrorCategory::Audio);
@@ -66,7 +66,7 @@ impl Error {
 /// ```rust
 /// use vyxen::error::{Error, AudioError, RendererError, ErrorCategory};
 ///
-/// let error1 = Error::Audio(AudioError::CantFindAudioFormat);
+/// let error1 = Error::Audio(AudioError::NoAudioCodec);
 /// let category1 = error1.category();
 ///
 /// assert_eq!(category1, ErrorCategory::Audio);

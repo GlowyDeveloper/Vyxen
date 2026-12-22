@@ -346,7 +346,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = $env:GST_VERSION
-          $baseUrl = "https://gstreamer.freedesktop.org"
+          $baseUrl = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc"
 
           $runtimeMsi = "$env:TEMP\gstreamer-1.0-msvc-x86_64-$ver.msi"
           $develMsi = "$env:TEMP\gstreamer-1.0-devel-msvc-x86_64-$ver.msi"
@@ -354,8 +354,13 @@ jobs:
           Invoke-WebRequest -Uri "$baseUrl/gstreamer-1.0-msvc-x86_64-$ver.msi" -OutFile $runtimeMsi
           Invoke-WebRequest -Uri "$baseUrl/gstreamer-1.0-devel-msvc-x86_64-$ver.msi" -OutFile $develMsi
 
-          Start-Process msiexec.exe -ArgumentList "/i `"$runtimeMsi`" /qn /norestart INSTALLDIR=C:\gstreamer\1.0\msvc_x86_64" -Wait
-          Start-Process msiexec.exe -ArgumentList "/i `"$develMsi`" /qn /norestart INSTALLDIR=C:\gstreamer\1.0\msvc_x86_64" -Wait
+          foreach ($msi in $runtimeMsi, $develMsi) {
+            # INSTALLDIR is the root; the MSI adds 1.0\msvc_x86_64 itself
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart INSTALLDIR=C:\gstreamer ADDLOCAL=ALL" -Wait -PassThru
+            if ($p.ExitCode -ne 0) {
+              throw "msiexec failed for $msi with exit code $($p.ExitCode)"
+            }
+          }
 
       - name: Configure GStreamer (Windows)
         if: matrix.target == 'x86_64-pc-windows-msvc'
