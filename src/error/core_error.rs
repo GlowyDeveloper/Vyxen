@@ -51,6 +51,9 @@ pub enum CoreError {
     HuffmanDecodeError,
     #[error("Huffman data is invalid: {0}")]
     InvalidHuffmanTable(String),
+
+    #[error("{0}")]
+    InvalidData(&'static str),
 }
 
 impl ErrorTrait for CoreError {

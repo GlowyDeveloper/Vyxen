@@ -41,8 +41,6 @@ bytemuck = { version = "1.25.2", features = ["derive"] }
 skrifa = "0.50.0"
 zeno = "0.3.3"
 
-zune-jpeg = { version = "0.5.15", default-features = false }
-
 log = "0.4.35"
 thiserror = "2.0.21"
 

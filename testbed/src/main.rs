@@ -10,7 +10,7 @@ fn main() {
     let mut game = Game::new();
     let mut scene = Scene::new();
 
-    let mut sprite1 = Sprite::with_texture(load_data(include_bytes!("test-img.png")).unwrap());
+    let mut sprite1 = Sprite::with_texture(load_data(include_bytes!("test-img.jpeg")).unwrap());
     sprite1.set_shape(Box::new(200.0, 200.0));
 
     let mut node1 = Node::new("Foo".to_string());
@@ -18,7 +18,7 @@ fn main() {
     node1.set_is_static(true);
     scene.add_node(node1);
 
-    let mut texture2 = load_data::<Texture>(include_bytes!("test-img.png")).unwrap();
+    let mut texture2 = load_data::<Texture>(include_bytes!("test-img.jpeg")).unwrap();
     texture2.set_tint(Color::from_rgb(1.0, 0.0, 0.0));
 
     let mut sprite2 = Sprite::with_texture(texture2);
@@ -98,7 +98,7 @@ fn main() {
     node7.set_is_static(true);
     scene.add_node(node7);
 
-    let mut texture8 = load_data::<Texture>(include_bytes!("test-img.png")).unwrap();
+    let mut texture8 = load_data::<Texture>(include_bytes!("test-img.jpeg")).unwrap();
     texture8.set_grayscale(true);
 
     let mut ui8 = UiElement::with_texture(texture8);

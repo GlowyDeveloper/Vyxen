@@ -271,7 +271,7 @@ impl<'a> LSBBitReader<'a> {
     }
 
     pub fn take_bytes(&mut self, len: usize) -> Result<&'a [u8], CoreError> {
-        debug_assert!(self.bit_count % 8 == 0);
+        debug_assert!(self.bit_count.is_multiple_of(8));
         let start = self.pos - (self.bit_count / 8) as usize;
         let data = self.data;
         let bytes = data

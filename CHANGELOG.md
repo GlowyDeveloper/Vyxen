@@ -15,6 +15,7 @@
   - MP3
   - Vorbis
   - PNG
+  - JPEG
 - More error types
 
 ### Fixes

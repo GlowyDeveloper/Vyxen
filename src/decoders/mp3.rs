@@ -337,36 +337,20 @@ pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, Error> {
                 continue;
             }
         };
-        let layer = match reader.read_bits(2)? {
-            0b01 => 3,
-            0b10 => 2,
-            0b11 => 1,
+        match reader.read_bits(2)? {
+            0b01 => {}
+            0b10 | 0b11 => return Err(AudioError::NoAudioCodec.into()),
             _ => {
                 pos += 1;
                 continue;
             }
-        };
-        if layer != 3 {
-            return Err(AudioError::NoAudioCodec.into());
         }
         let uses_crc = reader.read_bits(1)? == 0;
 
         let bitrate_table = if version == Version::Mpeg1 {
-            if layer == 1 {
-                MPEG_1_LAYER_1_BITRATE_TABLE
-            } else if layer == 2 {
-                MPEG_1_LAYER_2_BITRATE_TABLE
-            } else {
-                MPEG_1_LAYER_3_BITRATE_TABLE
-            }
+            MPEG_1_LAYER_3_BITRATE_TABLE
         } else {
-            if layer == 1 {
-                MPEG_2_LAYER_1_BITRATE_TABLE
-            } else if layer == 2 {
-                MPEG_2_LAYER_2_BITRATE_TABLE
-            } else {
-                MPEG_2_LAYER_3_BITRATE_TABLE
-            }
+            MPEG_2_LAYER_3_BITRATE_TABLE
         };
 
         let bitrate_index = reader.read_bits(4)? as usize;
@@ -421,7 +405,7 @@ pub fn decode_mp3(bytes: &[u8]) -> Result<AudioRes, Error> {
         let side_info = read_side_info(&mut reader, channels, version)?;
         let side_info_len = reader.bytes_consumed() - header_len;
 
-        let frame_len = frame_length(version, layer, bitrate, sample_rate, padding_bit);
+        let frame_len = frame_length(version, bitrate, sample_rate, padding_bit);
         if frame_len == 0 || pos + frame_len > bytes.len() {
             break;
         }
@@ -733,24 +717,14 @@ fn read_signed_value(
     Ok(if sign == 1 { -magnitude } else { magnitude })
 }
 
-fn frame_length(
-    version: Version,
-    layer: u8,
-    bitrate: u16,
-    sample_rate: u32,
-    padding: bool,
-) -> usize {
+fn frame_length(version: Version, bitrate: u16, sample_rate: u32, padding: bool) -> usize {
     let pad = if padding { 1 } else { 0 };
-    if layer == 1 {
-        (12_000 * bitrate as usize / sample_rate as usize + pad) * 4
+    let slot_divisor = if version == Version::Mpeg1 {
+        144_000
     } else {
-        let slot_divisor = if version == Version::Mpeg1 {
-            144_000
-        } else {
-            72_000
-        };
-        slot_divisor * bitrate as usize / sample_rate as usize + pad
-    }
+        72_000
+    };
+    slot_divisor * bitrate as usize / sample_rate as usize + pad
 }
 
 fn slen_for(scalefac_compress: u16, version: Version) -> (u8, u8) {

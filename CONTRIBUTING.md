@@ -1,6 +1,6 @@
 # Contributing
 
-Before opening a pull request, please run the following commands with `build.py`:
+Before opening a pull request, please run the following commands with `build.py` or `cargo`:
  - fmt
  - check
  - clippy
@@ -21,7 +21,7 @@ To build the Vyxen Book, run:
 build.py book
 ```
 
-Or to serve the book locally, run:
+Or to serve the book locally on `127.0.0.1:8000/`, run:
 
 ```bash
 build.py book --serve

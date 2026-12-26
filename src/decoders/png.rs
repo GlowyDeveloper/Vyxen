@@ -438,7 +438,7 @@ pub fn decode_png(data: &[u8]) -> Result<(Vec<u8>, Vector2), Error> {
                 break;
             }
             PALETTE_HEADER => {
-                if length % 3 != 0 {
+                if length.is_multiple_of(3) {
                     return Err(bad().into());
                 }
                 let mut vec = Vec::with_capacity(length / 3);
@@ -577,6 +577,7 @@ fn unfilter(filter: u8, row: &mut [u8], prev: &[u8], bpp: usize) -> Result<(), C
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn to_rgba(
     raw: &mut [u8],
     width: usize,
