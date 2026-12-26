@@ -1,6 +1,6 @@
 [package]
 name = "vyxen"
-version = "0.2.1"
+version = "0.3.0"
 license = "MIT OR Apache-2.0"
 edition = "2024"
 rust-version = "1.87.0"
@@ -34,7 +34,7 @@ debug = "line-tables-only"
 debug = false
 
 [dependencies]
-wgpu = "30.0.2"
+wgpu = "31.0.1"
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 bytemuck = { version = "1.25.2", features = ["derive"] }
 
@@ -42,16 +42,16 @@ skrifa = "0.50.0"
 zeno = "0.3.3"
 
 log = "0.4.35"
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 cpal = "0.18.2"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm-bindgen = "0.2.130"
-wasm-bindgen-futures = "0.4.80"
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
 web-time = "1.1.0"
-js-sys = "0.3.107"
-web-sys = { version = "0.3.107", features = [
+js-sys = "0.3.108"
+web-sys = { version = "0.3.108", features = [
     "Blob",
     "BlobPropertyBag",
     "Document",
@@ -64,7 +64,7 @@ web-sys = { version = "0.3.107", features = [
     "Window",
     "MediaError",
 ] }
-wgpu = { version = "30.0.2", features = ["webgl", "webgpu"] }
+wgpu = { version = "31.0.1", features = ["webgl", "webgpu"] }
 cpal = { version = "0.18.2", features = ["wasm-bindgen"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

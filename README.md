@@ -14,7 +14,7 @@
 </div>
 
 ```toml
-vyxen = "0.2.1"
+vyxen = "0.3.0"
 ```
 
 ## Documentation

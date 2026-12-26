@@ -157,6 +157,7 @@ impl State {
                 },
                 memory_hints: Default::default(),
                 trace: wgpu::Trace::Off,
+                default_queue: wgpu::QueueDescriptor::default(),
             })
             .await
             .map_err(|e| RendererError::RequestingDevice(e.to_string()))?;
@@ -165,7 +166,7 @@ impl State {
         let surface_format = surface_caps
             .formats
             .iter()
-            .find(|f| f.is_srgb())
+            .find(|f| f.has_srgb_suffix())
             .copied()
             .unwrap_or(surface_caps.formats[0]);
 

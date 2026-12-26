@@ -13,7 +13,7 @@ View the [examples](./examples/examples.html) to see how to use Vyxen.
 To get started, add the following to your `Cargo.toml` file:
 
 ```toml
-vyxen = "0.2.1"
+vyxen = "0.3.0"
 ```
 
 ## Creating a game
@@ -169,7 +169,7 @@ let _ = game.run(|_game, _event_loop, _window_event| {
 
 After you'll get this window:
 
-<img width="50%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-1.png" alt="A window of a green block on a black background">
+<img width="50%" src="images/Example-1.png" alt="A window of a green block on a black background">
 
 Please note that,
  - (0, 0) is the center of the window
@@ -198,7 +198,7 @@ let _ = game.run_without_callback();
 
 Once that is added, the window is changed to this:
 
-<img width="30%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-2.png" alt="A window of a green block on a white background">
+<img width="30%" src="images/Example-2.png" alt="A window of a green block on a white background">
 
 ## Inputs
 
@@ -277,6 +277,6 @@ let _ = game.run(|_, event, _| {
 
 This how it should look like in the end:
 
-<img width="50%" src="https://raw.githubusercontent.com/GlowyDeveloper/Vyxen/refs/heads/master/docs/Example-3.gif" alt="A looping video of a green block moving around">
+<img width="50%" src="images/Example-3.gif" alt="A looping video of a green block moving around">
 
 Or instead you can play it [here](./examples/index.html) where the code is also explained bit by bit.
